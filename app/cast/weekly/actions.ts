@@ -1,0 +1,73 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { authClient, ownerDatabase, setSession } from "@/lib/weekly-cast/owner";
+import { runCast } from "@/lib/weekly-cast/run";
+
+const home = "/cast/weekly";
+const admin = home + "?tab=admin";
+function report(message: string): never {
+  redirect(admin + "&message=" + encodeURIComponent(message));
+}
+export async function signIn(form: FormData) {
+  if (!process.env.SHIKI_CAST_OWNER_ID) redirect(home + "?login=setup");
+  const { data, error } = await authClient().auth.signInWithPassword({
+    email: String(form.get("email")),
+    password: String(form.get("password")),
+  });
+  if (
+    error ||
+    data.user?.id !== process.env.SHIKI_CAST_OWNER_ID ||
+    !data.session
+  )
+    redirect(home + "?login=failed");
+  await setSession(data.session.access_token, data.session.expires_in);
+  redirect(home);
+}
+export async function signOut() {
+  await setSession("", 0);
+  redirect(home);
+}
+async function requireOwner() {
+  const db = await ownerDatabase();
+  if (!db) redirect(home);
+  return db;
+}
+export async function importCast(form: FormData) {
+  const db = await requireOwner();
+  if (form.get("complete") !== "on")
+    report("対象公演の全配役を確認してください");
+  const file = form.get("sheet");
+  if (!(file instanceof File) || file.size === 0 || file.size > 500000)
+    report("500 KB 以下の公演 JSON を選択してください");
+  try {
+    await runCast(db, "import", await file.text());
+  } catch (e) {
+    report(e instanceof Error ? e.message : "取り込みに失敗しました");
+  }
+  report("取り込みが完了しました");
+}
+export async function fetchCast() {
+  const db = await requireOwner();
+  if (process.env.SHIKI_CAST_SOURCE_REVIEWED !== "true")
+    report(
+      "公式ページの利用条件と構造を確認するまで、手動取り込みをご利用ください",
+    );
+  try {
+    await runCast(db, "manual");
+  } catch (e) {
+    report(e instanceof Error ? e.message : "取得に失敗しました");
+  }
+  report("取得が完了しました");
+}
+export async function toggleSchedule(form: FormData) {
+  const db = await requireOwner();
+  const enabled = form.get("enable") === "on";
+  if (enabled && process.env.SHIKI_CAST_SOURCE_REVIEWED !== "true")
+    report("利用条件と構造の確認が必要です");
+  const { error } = await db
+    .from("wc_settings")
+    .update({ enabled })
+    .eq("singleton", true);
+  report(error ? "設定を保存できません" : "設定を保存しました");
+}

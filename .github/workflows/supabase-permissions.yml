@@ -5,6 +5,8 @@ on:
     paths:
       - 'supabase/**'
       - 'tests/supabase-permissions.test.mjs'
+      - 'tests/weekly-cast.test.mjs'
+      - 'lib/weekly-cast/**'
       - 'package*.json'
       - '.github/workflows/supabase-permissions.yml'
       - 'AGENTS.md'
@@ -13,6 +15,8 @@ on:
     paths:
       - 'supabase/**'
       - 'tests/supabase-permissions.test.mjs'
+      - 'tests/weekly-cast.test.mjs'
+      - 'lib/weekly-cast/**'
       - 'package*.json'
       - '.github/workflows/supabase-permissions.yml'
       - 'AGENTS.md'

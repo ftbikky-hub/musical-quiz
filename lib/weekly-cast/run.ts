@@ -1,0 +1,75 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { normalizeSheet, mondayOf, shift, tokyoDay } from "./model.ts";
+import { discover, INDEX, officialReader, parseDetail } from "./source.ts";
+
+const message = (e: unknown) =>
+  e instanceof Error ? e.message : "取得処理に失敗しました";
+export async function runCast(
+  db: SupabaseClient,
+  mode: "scheduled" | "manual" | "import",
+  input?: string,
+) {
+  const { data: id, error: beginError } = await db.rpc("wc_begin", {
+    p_mode: mode,
+  });
+  if (beginError) throw new Error(beginError.message);
+  if (!id) return;
+  let failure: string | null = null;
+  async function targetCount(n: number) {
+    const { error } = await db
+      .from("wc_runs")
+      .update({ target_count: n })
+      .eq("id", id);
+    if (error) throw new Error("取得対象件数を記録できません");
+  }
+  async function record(sheet: ReturnType<typeof normalizeSheet>) {
+    const { error } = await db.rpc("wc_record", { p_run: id, p: sheet });
+    if (error)
+      throw new Error("公演の保存に失敗しました（" + error.code + "）");
+  }
+  try {
+    if (mode === "import") {
+      await targetCount(1);
+      let json: unknown;
+      try {
+        json = JSON.parse(input ?? "");
+      } catch {
+        throw new Error("JSONを読み取れません");
+      }
+      await record(normalizeSheet(json));
+    } else {
+      const read = await officialReader(),
+        targets = discover(await read(INDEX));
+      await targetCount(targets.length);
+      const today = tokyoDay();
+      for (const target of targets) {
+        try {
+          const sheet = parseDetail(await read(target.url), target);
+          if (
+            sheet.starts !==
+            (target.kind === "weekly" ? mondayOf(today) : shift(today, -1))
+          )
+            throw new Error("掲載期間と対象期間が一致しません");
+          await record(sheet);
+        } catch (e) {
+          const { error } = await db
+            .from("wc_observations")
+            .insert({ run_id: id, url: target.url, error: message(e) });
+          if (error) throw new Error("取得エラーを記録できません");
+          failure = "一部の公演を取得できませんでした";
+          if (/HTTP (403|429|5\d\d)|fetch failed|timeout/i.test(message(e)))
+            break;
+        }
+      }
+    }
+  } catch (e) {
+    failure = message(e);
+  }
+  const { error } = await db
+    .from("wc_runs")
+    .update({ finished_at: new Date().toISOString(), error: failure })
+    .eq("id", id)
+    .is("finished_at", null);
+  if (error) throw new Error("実行終了を記録できません");
+  if (failure) throw new Error(failure);
+}
