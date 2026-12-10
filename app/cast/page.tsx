@@ -8,6 +8,7 @@ import {
   fetchCastPerformances,
 } from "@/lib/supabase/cast-queries";
 import { formatLoadError } from "@/lib/error-utils";
+import { fetchWeeklyCastHistory } from "@/lib/weekly-cast/public-history";
 
 // 読み取り専用の公開データのみを扱うため、サーバーコンポーネントで直接
 // Supabase から取得し、クライアントコンポーネントに渡す。
@@ -15,6 +16,7 @@ export const dynamic = "force-dynamic";
 
 export default async function CastPage() {
   let allWorks, allTheaters, roles, performers, performances;
+  let autoHistory = [] as Awaited<ReturnType<typeof fetchWeeklyCastHistory>>;
   let loadError: string | null = null;
 
   try {
@@ -28,6 +30,12 @@ export default async function CastPage() {
       ]);
   } catch (err) {
     loadError = formatLoadError(err);
+  }
+  try {
+    autoHistory = await fetchWeeklyCastHistory();
+  } catch {
+    // 自動取得側の一時障害で、既存の過去キャスト画面を利用不能にしない。
+    autoHistory = [];
   }
 
   // 過去キャスト一覧に実際にデータがある演目・劇場だけに絞る
@@ -62,6 +70,7 @@ export default async function CastPage() {
             roles={roles!}
             performers={performers!}
             performances={performances!}
+            autoHistory={autoHistory}
           />
         )}
       </div>

@@ -80,6 +80,24 @@ export interface CastAppearanceWithRelations extends CastAppearance {
   performance: CastPerformanceWithRelations;
 }
 
+// 自動取得した週間予定・前日実績。既存の cast_* 履歴とは保存先を分け、
+// 閲覧・検索時にだけ過去キャスト画面へ加える。
+export interface WeeklyCastHistoryRow {
+  id: string;
+  kind: "weekly" | "actual";
+  starts: string;
+  ends: string;
+  work: string;
+  performance: string;
+  city: string;
+  actor: string;
+  role: string;
+  category: string;
+  raw: string;
+  day: string | null;
+  session: string | null;
+}
+
 // 役ピン留め機能：選んだ役ごと・演者ごとの累計登板数（DB関数 cast_pin_role_stats の戻り値）。
 export interface CastPinRoleStat {
   performer_id: number;

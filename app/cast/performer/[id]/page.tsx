@@ -5,6 +5,7 @@ import {
   fetchTheaterBreakdown,
   fetchCoAppearanceRanking,
 } from "@/lib/supabase/cast-queries";
+import { fetchWeeklyCastHistory } from "@/lib/weekly-cast/public-history";
 import type {
   CastPerformer,
   CastAppearanceWithRelations,
@@ -40,6 +41,7 @@ export default async function CastPerformerPage({
   let appearances: CastAppearanceWithRelations[] = [];
   let theaterBreakdown: CastTheaterBreakdown[] = [];
   let coAppearance: CastCoAppearanceRankingRow[] = [];
+  let autoHistory: Awaited<ReturnType<typeof fetchWeeklyCastHistory>> = [];
   let loadError: string | null = null;
 
   try {
@@ -50,6 +52,7 @@ export default async function CastPerformerPage({
         fetchTheaterBreakdown(performerId),
         fetchCoAppearanceRanking(performerId, 10),
       ]);
+    if (performer) autoHistory = await fetchWeeklyCastHistory(performer.name);
   } catch (err) {
     loadError = formatLoadError(err);
   }
@@ -138,6 +141,36 @@ export default async function CastPerformerPage({
                       <span className="font-bold">{r.count} 回</span>
                     </div>
                   ))}
+                </div>
+              )}
+            </section>
+
+            <section className="mb-6 rounded-2xl border border-neutral-200 bg-white p-4">
+              <h2 className="mb-1 text-sm font-bold">自動取得キャスト</h2>
+              <p className="mb-3 text-xs text-neutral-400">
+                週間予定と前日実績（{autoHistory.length}件）
+              </p>
+              {autoHistory.length === 0 ? (
+                <p className="text-xs text-neutral-400">自動取得された記録はありません。</p>
+              ) : (
+                <div className="max-h-[24rem] overflow-y-auto">
+                  <div className="flex flex-col gap-2">
+                    {autoHistory.map((row, index) => (
+                      <div
+                        key={`${row.id}-${row.day}-${row.session}-${index}`}
+                        className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-neutral-100 py-2 text-sm last:border-b-0"
+                      >
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${row.kind === "actual" ? "bg-emerald-50 text-emerald-700" : "bg-blue-50 text-blue-700"}`}>
+                          {row.kind === "actual" ? "前日実績" : "週間予定"}
+                        </span>
+                        <Link href={`/cast/weekly?tab=detail&id=${row.id}`} className="font-bold hover:underline">
+                          {fmtYMD(row.day ?? row.starts)}{row.session ? `（${row.session}）` : ""}
+                        </Link>
+                        <span>{row.work} ／ {row.role || row.category}</span>
+                        <span className="text-xs text-neutral-400">{row.performance}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </section>
