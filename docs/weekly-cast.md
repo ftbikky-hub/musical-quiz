@@ -27,7 +27,9 @@
 
 保存 RPC は同一トランザクションで明細・差分・取得記録を確定する。変化なしなら取得記録から既存の版を参照する。以前の配役に戻った場合も復帰を新しい版として記録する。途中で失敗した公演は直前の正常版を表示する。表示・検索・管理・お気に入りは5つの security-invoker ビューを使う。新規の9表は RLS 有効。公開ロールには表・ビュー・RPC のアクセス権を与えず、所有者を確認したサーバーと定期実行が service_role を使用する。
 
-既存の名前選択 Cookie は個人認証として使えないため、この機能は Supabase Auth のサーバー側 getUser と所有者の UUID を照合する。過去記録は既存の公開読み取り経路を使い、cast_appearances、cast_roles、cast_performers、cast_performances、shiki_works、shiki_theaters を参照する。配役の自動名寄せや過去資料への書き込みは行わない。
+週間キャスト・前日キャスト・キャスト検索・変更履歴の閲覧は、既存の過去キャスト画面と同じくログインなしで利用できる。読み取りはアプリケーションサーバーの service role 経由で行い、ブラウザへ service role key は渡さない。Supabase の anon/authenticated ロールには新規キャスト表・ビュー・RPCの直接参照権限を与えない。
+
+取得管理・手動取得・保存 HTML の取り込み・自動取得設定・お気に入りの変更は所有者専用のまま。Supabase Auth のサーバー側 `getUser` と `SHIKI_CAST_OWNER_ID` の UUID 照合に成功した場合だけ `weekly-cast-session` を HttpOnly Cookie に保存して利用できる。既存の名前選択 Cookie は本人認証には使わない。過去記録は既存の公開読み取り経路を使い、cast_appearances、cast_roles、cast_performers、cast_performances、shiki_works、shiki_theaters を参照する。
 
 ## 保存 HTML の手動取り込み
 
