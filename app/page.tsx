@@ -28,7 +28,7 @@ function Arrow({ diagonal = false }: { diagonal?: boolean }) {
 }
 
 const rooms: { number: string; name: string; english: string; description: string; href: string; icon: IconName; note: string }[] = [
-  { number: "01", name: "過去キャストを探す", english: "CAST & COMPANY", description: "あの役を演じたのは、誰だっただろう。演目や役者から配役をたどり、共演のつながりを見つける。", href: "/cast", icon: "cast", note: "演目・役名・出演者から検索" },
+  { number: "01", name: "キャスト情報", english: "CAST & COMPANY", description: "今週の予定キャストと配役の変更を確認。俳優や役名から、過去の公演もたどれます。", href: "/cast/weekly", icon: "cast", note: "演目・役名・出演者から検索" },
   { number: "02", name: "公演の歴史をたどる", english: "STAGE ARCHIVE", description: "作品、劇場、そして時代。1954年から積み重ねられてきた、劇団四季の舞台の足跡をひもとく。", href: "/archive", icon: "archive", note: "作品・会場・日付から検索" },
   { number: "03", name: "観劇の思い出を残す", english: "MY THEATRE JOURNAL", description: "忘れたくない歌声も、心が動いた瞬間も。観た舞台の記録を、自分だけの一冊に。", href: "/theater-log", icon: "journal", note: "記録・写真・振り返り" },
   { number: "04", name: "映像で舞台にふれる", english: "OFFICIAL FILMS", description: "気になる作品や、大好きなあの場面。劇団四季の公式YouTube映像で、舞台の世界をもう一度。", href: "/youtube", icon: "play", note: "公式YouTube動画一覧" },

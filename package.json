@@ -9,21 +9,24 @@
     "lint": "eslint",
     "test:members": "node tests/journal-members.test.cjs",
     "test:archive": "node tests/archive-search.test.cjs",
-    "test:supabase": "node tests/supabase-permissions.test.mjs && node tests/calendar-sync.test.mjs && node tests/activity.test.mjs && node tests/activity-map.test.mjs",
+    "test:supabase": "node tests/supabase-permissions.test.mjs && node tests/calendar-sync.test.mjs && node tests/activity.test.mjs && node tests/activity-map.test.mjs && npm run test:weekly-cast",
     "test:lineup": "node tests/lineup.test.cjs",
     "test:lineup-notifications": "node tests/lineup-notifications.test.cjs",
     "test:plans": "node tests/plans.test.cjs",
     "test:calendar-sync": "node tests/calendar-sync.test.mjs",
-    "test:activity": "node tests/activity.test.mjs && node tests/activity-map.test.mjs"
+    "test:activity": "node tests/activity.test.mjs && node tests/activity-map.test.mjs",
+    "test:weekly-cast": "node --test tests/weekly-cast.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.3",
+    "cheerio": "1.1.2",
     "ical.js": "^2.2.1",
     "leaflet": "1.9.4",
     "next": "16.3.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
-    "recharts": "^3.10.1"
+    "recharts": "^3.10.1",
+    "robots-parser": "3.0.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.10",

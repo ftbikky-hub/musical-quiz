@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PageHeading } from "@/components/theatre/PageHeading";
 import CastShell from "@/components/cast/CastShell";
 import { fetchWorks, fetchTheaters } from "@/lib/supabase/queries";
@@ -43,7 +44,7 @@ export default async function CastPage() {
   return (
     <main className="flex min-h-screen flex-col bg-neutral-50 text-neutral-900">
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6 sm:px-6">
-        <PageHeading section="cast" title="過去キャスト一覧">
+        <PageHeading section="cast" title="過去キャスト一覧" actions={<Link href="/cast/weekly">週間キャストへ →</Link>}>
           あの役を演じた、その人にもう一度。配役や共演のつながりをたどってみましょう。
           <br />対象作品：『アナと雪の女王』『ノートルダムの鐘』の過去公演。
         </PageHeading>
