@@ -39,9 +39,23 @@ export async function importCast(form: FormData) {
     report("対象公演の全配役を確認してください");
   const file = form.get("sheet");
   if (!(file instanceof File) || file.size === 0 || file.size > 500000)
-    report("500 KB 以下の公演 JSON を選択してください");
+    report("500 KB 以下の公演 HTML または JSON を選択してください");
+  let contents: string;
   try {
-    await runCast(db, "import", await file.text());
+    contents = new TextDecoder("utf-8", { fatal: true }).decode(
+      await file.arrayBuffer(),
+    );
+  } catch {
+    report("ファイルを UTF-8 で読み取れません");
+  }
+  const url = String(form.get("source") ?? "").trim();
+  if (url.length > 400) report("公式 URL を確認してください");
+  try {
+    await runCast(
+      db,
+      "import",
+      /\.html?$/i.test(file.name) ? { html: contents, url } : contents,
+    );
   } catch (e) {
     report(e instanceof Error ? e.message : "取り込みに失敗しました");
   }

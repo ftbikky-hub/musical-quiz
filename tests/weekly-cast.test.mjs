@@ -15,6 +15,7 @@ import {
   officialReader,
 } from "../lib/weekly-cast/source.ts";
 import { runCast } from "../lib/weekly-cast/run.ts";
+import { parseCapturedCastPage } from "../lib/weekly-cast/capture.ts";
 
 const starts = "2026-12-07",
   ends = "2026-12-13";
@@ -418,6 +419,83 @@ test("HTTP diagnostics stay gated and stop at robots denial or redirect", async 
   }
 });
 
+const savedSource = (url, html) => {
+  const escaped = html
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+  return `<!-- saved from url=(${url.length})${url} --><div class="line-gutter-backdrop"></div><div class="source-container"><table><tr><td class="line-content">${escaped}</td></tr></table></div>`;
+};
+
+test("saved cast uploads accept Chrome source or a supplied URL and validate the whole page before saving", async () => {
+  assert.equal(
+    parseCapturedCastPage(savedSource(target.url, markup))[0].url,
+    target.url,
+  );
+  assert.equal(parseCapturedCastPage(markup, target.url).length, 1);
+  assert.equal(
+    parseCapturedCastPage(savedSource(previousTarget.url, previousMarkup))
+      .length,
+    2,
+  );
+  assert.throws(() => parseCapturedCastPage(markup), /URL を入力/);
+  assert.throws(
+    () =>
+      parseCapturedCastPage(savedSource(target.url, markup), nextTarget.url),
+    /一致しません/,
+  );
+  assert.throws(
+    () => parseCapturedCastPage(listPage(), "https://www.shiki.jp/cast/"),
+    /詳細/,
+  );
+  assert.throws(
+    () =>
+      parseCapturedCastPage(
+        markup,
+        "https://example.org/cast/weekly/1234_5678",
+      ),
+    /劇団四季/,
+  );
+
+  const calls = [];
+  const db = {
+    rpc: async (name, args) => {
+      calls.push([name, args]);
+      return name === "wc_begin" ? { data: "test-run" } : {};
+    },
+    from: () => ({
+      update: (values) => {
+        calls.push(["update", values]);
+        return { eq: () => ({ is: async () => ({}) }) };
+      },
+    }),
+  };
+  const malformatted = previousMarkup.replace(
+    "【クワイヤ】<br>丁",
+    "区分不明<br>丁",
+  );
+  await assert.rejects(
+    runCast(db, "import", { html: malformatted, url: previousTarget.url }),
+    /出演者区分/,
+  );
+  assert(!calls.some(([name]) => name === "wc_record"));
+  calls.length = 0;
+  await runCast(db, "import", {
+    html: savedSource(previousTarget.url, previousMarkup),
+  });
+  assert(
+    calls.some(
+      ([name, values]) => name === "update" && values.target_count === 2,
+    ),
+  );
+  assert.deepEqual(
+    calls
+      .filter(([name]) => name === "wc_record")
+      .map(([, args]) => args.p.work),
+    ["検証用作品", "作品二"],
+  );
+});
+
 test("offline captured HTML command checks coverage and compares independent expectations", async () => {
   const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
@@ -426,13 +504,6 @@ test("offline captured HTML command checks coverage and compares independent exp
   const dir = await mkdtemp(join(tmpdir(), "cast-html-"));
   try {
     const date = "2026-12-09";
-    const savedSource = (url, html) => {
-      const escaped = html
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;");
-      return `<!-- saved from url=(${url.length})${url} --><div class="line-gutter-backdrop"></div><div class="source-container"><table><tr><td class="line-content">${escaped}</td></tr></table></div>`;
-    };
     const files = {
       "index.html": savedSource("https://www.shiki.jp/cast/", listPage()),
       "weekly.html": markup,

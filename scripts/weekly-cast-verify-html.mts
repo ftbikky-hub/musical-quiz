@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { load } from "cheerio";
+import { readCapturedHtml } from "../lib/weekly-cast/capture.ts";
 import { type Entry, sourceUrl } from "../lib/weekly-cast/model.ts";
 import {
   discover,
@@ -35,20 +35,7 @@ async function verify(manifestPath: string) {
     const html = new TextDecoder("utf-8", { fatal: true }).decode(
       await readFile(join(dir, file)),
     );
-    const $ = load(html);
-    if (!$("body > .line-gutter-backdrop").length) return html;
-    const savedUrl = html.match(
-      /<!-- saved from url=\(\d+\)(https:\/\/[^\s]+) -->/,
-    )?.[1];
-    assert(
-      savedUrl && sourceUrl(savedUrl) === expectedUrl,
-      "Chrome ソース表示の保存元 URL が一致しません",
-    );
-    const lines = $("body > .source-container table td.line-content")
-      .map((_, cell) => $(cell).text())
-      .get();
-    assert(lines.length, "Chrome ソース表示の HTML を復元できません");
-    return lines.join("\n");
+    return readCapturedHtml(html, expectedUrl).html;
   }
   const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as Manifest;
   assert(

@@ -19,8 +19,7 @@ export const kindLabel = (k: string) =>
       ? "週間予定"
       : "前日実績";
 export const castText = (rows: Entry[]) =>
-  rows.map((x) => x.actor + (x.raw ? "（" + x.raw + "）" : "")).join("、") ||
-  "なし";
+  rows.map((x) => x.actor + (x.raw ? " " + x.raw : "")).join("、") || "なし";
 export function CastList({ entries }: { entries: Entry[] }) {
   return (
     <dl className={styles.cast}>

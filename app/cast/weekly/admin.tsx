@@ -78,20 +78,26 @@ export async function Admin({
       <section className={styles.card}>
         <h2>公演ファイルの取り込み</h2>
         <p>
-          公式掲載を確認した1公演分の全配役を指定してください。抜けている配役は削除として履歴に記録されます。
+          保存した公式 HTML または1公演分の JSON を取り込めます。前日キャストの
+          HTML
+          は掲載された全公演を取り込みます。抜けている配役は削除として履歴に記録されます。
         </p>
         <a href="/cast/weekly/template" download>
           入力用 JSON ひな形をダウンロード
         </a>
         <form action={importCast} className={styles.stack}>
           <label>
-            公演 JSON
+            公演 HTML または JSON
             <input
               name="sheet"
               type="file"
-              accept=".json,application/json"
+              accept=".html,.htm,.json,text/html,application/json"
               required
             />
+          </label>
+          <label>
+            公式ページの URL（HTML に保存元の記録がない場合）
+            <input name="source" type="url" maxLength={400} />
           </label>
           <label>
             <input type="checkbox" name="complete" required />{" "}

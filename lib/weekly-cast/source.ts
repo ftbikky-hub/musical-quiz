@@ -6,6 +6,17 @@ export const INDEX = "https://www.shiki.jp/cast/";
 const AGENT = "TheatreNotesCast/1.0";
 export type Target = { url: string; kind: "weekly" | "actual" };
 
+export function castDetailTarget(value: string): Target {
+  const url = sourceUrl(value);
+  const { pathname, search } = new URL(url);
+  if (!search && pathname === "/cast/previous") return { kind: "actual", url };
+  if (!search && /^\/cast\/weekly\/\d+_(?:\d+|all)$/.test(pathname))
+    return { kind: "weekly", url };
+  throw new Error(
+    "週間公演詳細または前日キャストの公式 URL を指定してください",
+  );
+}
+
 function castArea($: CheerioAPI, title: string) {
   const main = $("#mainArea");
   const heading = main.children("h1.mainTitle");
@@ -31,13 +42,10 @@ export function discover(html: string): Target[] {
     if (!$(item).is("li") || link.length !== 1 || !link.text().trim())
       throw new Error("週間公演リンクを確認できません");
     const url = new URL(link.attr("href")!, INDEX);
-    if (
-      !/^\/cast\/weekly\/\d+_(?:\d+|all)$/.test(url.pathname) ||
-      url.search ||
-      url.hash
-    )
+    const target = castDetailTarget(url.href);
+    if (target.kind !== "weekly" || url.hash)
       throw new Error("週間公演リンクの形式が未対応です");
-    return { kind: "weekly" as const, url: sourceUrl(url.href) };
+    return target;
   });
   if (new Set(weekly.map((item) => item.url)).size !== weekly.length)
     throw new Error("週間公演リンクが重複しています");

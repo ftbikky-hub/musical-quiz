@@ -131,7 +131,7 @@ export async function Search({
                 {r.day
                   ? r.day + " " + (r.session || "時間帯未確認")
                   : "出演日未確認"}{" "}
-                {r.raw && "（" + r.raw + "）"}
+                {r.raw}
               </span>
             </li>
           ))}

@@ -1,13 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeSheet, mondayOf, shift, tokyoDay } from "./model.ts";
 import { discover, INDEX, officialReader, parseCastPage } from "./source.ts";
+import { parseCapturedCastPage } from "./capture.ts";
+
+type CastImport = string | { html: string; url?: string };
 
 const message = (e: unknown) =>
   e instanceof Error ? e.message : "取得処理に失敗しました";
 export async function runCast(
   db: SupabaseClient,
   mode: "scheduled" | "manual" | "import",
-  input?: string,
+  input?: CastImport,
 ) {
   const { data: id, error: beginError } = await db.rpc("wc_begin", {
     p_mode: mode,
@@ -29,14 +32,20 @@ export async function runCast(
   }
   try {
     if (mode === "import") {
-      await targetCount(1);
-      let json: unknown;
-      try {
-        json = JSON.parse(input ?? "");
-      } catch {
-        throw new Error("JSONを読み取れません");
+      if (typeof input === "object") {
+        const sheets = parseCapturedCastPage(input.html, input.url);
+        await targetCount(sheets.length);
+        for (const sheet of sheets) await record(sheet);
+      } else {
+        await targetCount(1);
+        let json: unknown;
+        try {
+          json = JSON.parse(input ?? "");
+        } catch {
+          throw new Error("JSONを読み取れません");
+        }
+        await record(normalizeSheet(json));
       }
-      await record(normalizeSheet(json));
     } else {
       const read = await officialReader(),
         targets = discover(await read(INDEX));
