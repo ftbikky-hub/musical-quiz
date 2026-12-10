@@ -22,9 +22,10 @@
 | wc_changes | 役・区分ごとの変更前後の明細、記録時刻 |
 | wc_runs | 実行方法、開始・終了、対象公演数、実行エラー |
 | wc_observations | 公演ごとの取得時刻、出典 URL、劇場、掲載期間・更新日の原表記、参照版、件数、取得エラー |
-| wc_settings | 自動取得の有効・無効。初期値は無効 |
+| wc_favorites / wc_notifications | お気に入り俳優、作品移動・キャスト変更の未確認通知 |
+| wc_settings | 自動取得の有効・無効。初期値は有効 |
 
-保存 RPC は同一トランザクションで明細・差分・取得記録を確定する。変化なしなら取得記録から既存の版を参照する。以前の配役に戻った場合も復帰を新しい版として記録する。途中で失敗した公演は直前の正常版を表示する。表示・検索・管理は4つの security-invoker ビューを使う。新規の7表は RLS 有効。公開ロールには表・ビュー・RPC のアクセス権を与えず、所有者を確認したサーバーと定期実行が service_role を使用する。
+保存 RPC は同一トランザクションで明細・差分・取得記録を確定する。変化なしなら取得記録から既存の版を参照する。以前の配役に戻った場合も復帰を新しい版として記録する。途中で失敗した公演は直前の正常版を表示する。表示・検索・管理・お気に入りは5つの security-invoker ビューを使う。新規の9表は RLS 有効。公開ロールには表・ビュー・RPC のアクセス権を与えず、所有者を確認したサーバーと定期実行が service_role を使用する。
 
 既存の名前選択 Cookie は個人認証として使えないため、この機能は Supabase Auth のサーバー側 getUser と所有者の UUID を照合する。過去記録は既存の公開読み取り経路を使い、cast_appearances、cast_roles、cast_performers、cast_performances、shiki_works、shiki_theaters を参照する。配役の自動名寄せや過去資料への書き込みは行わない。
 
@@ -45,15 +46,17 @@
 
 週間予定で日付がない俳優は日付指定画面の「未確認」に表示する。昼夜がない日付は時間帯を限定したときに未確認とする。掲載された日付範囲は対象週内に限って展開する。解釈できない注記は原文を残す。検索で日付が不明な行は、指定した日付範囲と掲載期間が重なる場合に「出演日未確認」と表示する。
 
+「お気に入り俳優」から俳優を登録・解除できる。現在の週間出演作品・役名を一覧し、保存後のキャスト変更と作品移動を未確認通知として表示する。
+
 ## 本番反映時の設定
 
-本番適用には所有者の事前確認が必要。対象は追加 migration `supabase/migrations/20261210025337_weekly_cast.sql`。リポジトリに完全な既存DB baseline はない。今回の変更は既存の運用表への DDL・DML を含まない。
+本番適用には所有者の事前確認が必要。対象は `supabase/migrations/20261210025337_weekly_cast.sql` と、既存環境向けの追加 migration `supabase/migrations/20261210040000_weekly_cast_favorites.sql`。リポジトリに完全な既存DB baseline はない。今回の変更は既存の運用表への DDL・DML を含まない。
 
 - Vercel は既存の Supabase URL、匿名用キー、サーバー専用の `SUPABASE_SERVICE_ROLE_KEY` を使用する。この機能用にサーバー環境変数 `SHIKI_CAST_OWNER_ID` に、メール・パスワードでログインできる本人の Supabase Auth UUID を指定する。
 - 手動取り込みは公式サイトにアクセスしない。ブラウザーはファイルをサーバーに渡し、検証と保存をサーバーが実行する。
 - 自動取得を検討する際は、まず公式の利用条件、実行環境から取得した robots.txt、一覧と全週詳細・前日詳細の掲載件数を確認する。取得処理は保存できた公式 HTML に合わせて検証した。利用条件が許さない場合は手動取り込みを使用する。
-- 公式取得を確認できた後に、Vercel のサーバー環境変数と GitHub Actions のリポジトリ変数で `SHIKI_CAST_SOURCE_REVIEWED=true` を設定する。GitHub のシークレットは `NEXT_PUBLIC_SUPABASE_URL` と `SUPABASE_SERVICE_ROLE_KEY`。さらに取得管理で自動取得を有効にする。
-- GitHub Actions の既定ブランチで毎日 9:00・17:00、月曜は追加で 10:05・12:00（JST）の予定。時刻変更は `.github/workflows/weekly-cast.yml` の cron（UTC）を編集する。Actions の実行開始は混雑で遅れる場合がある。Vercel に新しい cron は追加しない。
+- 公式取得を確認できた後に、Vercel のサーバー環境変数と GitHub Actions のリポジトリ変数で `SHIKI_CAST_SOURCE_REVIEWED=true` を設定する。GitHub のシークレットは `NEXT_PUBLIC_SUPABASE_URL` と `SUPABASE_SERVICE_ROLE_KEY`。初期設定で自動取得は有効だが、この安全ゲートが未設定の間は実行されない。
+- GitHub Actions の既定ブランチで毎日 12:00（JST）の予定。時刻変更は `.github/workflows/weekly-cast.yml` の cron（UTC）を編集する。Actions の実行開始は混雑で遅れる場合がある。Vercel に新しい cron は追加しない。
 - 原則1実行につき robots.txt、一覧、各詳細を1回ずつ順番に読む。アクセス間隔は1.5秒以上で、robots.txt の長い指定を優先する。公式取得の再実行間隔は10分以上。アクセス拒否やレート制限への自動リトライは行わない。
 - Supabase は既存 Pro 組織、GitHub リポジトリは public。新しい有料サービスの契約は不要。Vercel の契約・利用残枠および将来の従量課金は未確認。
 

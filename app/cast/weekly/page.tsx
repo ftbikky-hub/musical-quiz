@@ -24,6 +24,7 @@ import {
   type Params,
 } from "./view";
 import { Admin } from "./admin";
+import { Favorites } from "./favorites";
 import { Search } from "./search";
 import styles from "./weekly.module.css";
 
@@ -37,6 +38,7 @@ const tabs = {
   weekly: "週間キャスト",
   search: "キャスト検索",
   changes: "キャスト変更履歴",
+  favorites: "お気に入り俳優",
   admin: "取得管理",
 };
 async function weekView(db: SupabaseClient, q: Params) {
@@ -122,6 +124,7 @@ async function weekView(db: SupabaseClient, q: Params) {
 async function content(db: SupabaseClient, q: Params) {
   const page = Math.max(1, Math.min(100000, parseInt(q.page, 10) || 1));
   if (q.tab === "admin") return await Admin({ db, page });
+  if (q.tab === "favorites") return await Favorites({ db });
   if (q.tab === "search") return await Search({ db, q, page });
   if (q.tab === "changes") {
     let query = db.from("wc_history").select("*");

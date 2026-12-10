@@ -1,9 +1,8 @@
 name: Private weekly cast
 on:
+  workflow_dispatch:
   schedule:
-    - cron: '0 0,8 * * *' # 09:00 and 17:00 JST
-    - cron: '5 1 * * 1' # Monday 10:05 JST
-    - cron: '0 3 * * 1' # Monday 12:00 JST
+    - cron: '0 3 * * *' # 12:00 JST
 permissions:
   contents: read
 concurrency:

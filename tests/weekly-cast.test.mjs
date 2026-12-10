@@ -231,6 +231,13 @@ const migration = await readFile(
   ),
   "utf8",
 );
+const favoriteMigration = await readFile(
+  new URL(
+    "../supabase/migrations/20261210040000_weekly_cast_favorites.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
 for (const oldDefaults of [false, true])
   test(
     "transactional snapshots, history, permissions, filters and independent periods with old grants " +
@@ -246,6 +253,7 @@ for (const oldDefaults of [false, true])
             "alter default privileges in schema public grant all on tables to anon,authenticated,service_role",
           );
         await db.exec(migration);
+        await db.exec(favoriteMigration);
         const access = {
           wc_runs: ["SELECT", "INSERT", "UPDATE"],
           wc_settings: ["SELECT", "UPDATE"],
@@ -254,6 +262,8 @@ for (const oldDefaults of [false, true])
           wc_versions: ["SELECT", "INSERT"],
           wc_changes: ["SELECT", "INSERT"],
           wc_observations: ["SELECT", "INSERT"],
+          wc_favorites: ["SELECT", "INSERT", "DELETE"],
+          wc_notifications: ["SELECT", "INSERT", "UPDATE"],
         };
         for (const role of ["anon", "authenticated", "service_role"]) {
           for (const [table, ops] of Object.entries(access)) {
@@ -284,13 +294,15 @@ for (const oldDefaults of [false, true])
         await db.exec("set role service_role");
         const scalar = async (sql, args = []) =>
           Object.values((await db.query(sql, args)).rows[0])[0];
-        assert.equal(await scalar("select wc_begin('scheduled')"), null);
-        const begin = () => scalar("select wc_begin('import')");
         const finish = (id) =>
           db.query(
             "update wc_runs set finished_at=now(),target_count=1 where id=$1",
             [id],
           );
+        const scheduled = await scalar("select wc_begin('scheduled')");
+        assert.ok(scheduled);
+        await finish(scheduled);
+        const begin = () => scalar("select wc_begin('import')");
         const write = (id, s) =>
           db.query("select wc_record($1,$2)", [id, JSON.stringify(s)]);
         async function record(s) {
@@ -298,6 +310,7 @@ for (const oldDefaults of [false, true])
           await write(id, normalizeSheet(s));
           await finish(id);
         }
+        await db.exec("insert into wc_favorites(actor) values ('甲')");
         const id = await begin();
         await assert.rejects(begin(), /実行中/);
         await write(id, normalizeSheet(sheet));
@@ -351,6 +364,15 @@ for (const oldDefaults of [false, true])
           periodRaw: "12月9日",
         });
         assert.equal(await scalar("select count(*)::int from wc_current"), 3);
+        await record({
+          ...sheet,
+          work: "移動後作品",
+          performance: "移動後公演",
+        });
+        assert.equal(
+          await scalar("select count(*)::int from wc_notifications where kind='work_move' and actor='甲'"),
+          1,
+        );
         assert.equal(
           await scalar(
             "select count(*)::int from wc_search where actor like '%代%' and work like '%検証%' and role like '%一%' and city='東京' and category='主要キャスト' and filter_start<='2026-12-09' and filter_end>='2026-12-09'",

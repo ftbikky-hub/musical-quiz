@@ -6,8 +6,11 @@ import { runCast } from "@/lib/weekly-cast/run";
 
 const home = "/cast/weekly";
 const admin = home + "?tab=admin";
+function reportTo(path: string, message: string): never {
+  redirect(path + (path.includes("?") ? "&" : "?") + "message=" + encodeURIComponent(message));
+}
 function report(message: string): never {
-  redirect(admin + "&message=" + encodeURIComponent(message));
+  reportTo(admin, message);
 }
 export async function signIn(form: FormData) {
   if (!process.env.SHIKI_CAST_OWNER_ID) redirect(home + "?login=setup");
@@ -84,4 +87,32 @@ export async function toggleSchedule(form: FormData) {
     .update({ enabled })
     .eq("singleton", true);
   report(error ? "設定を保存できません" : "設定を保存しました");
+}
+
+export async function addFavorite(form: FormData) {
+  const db = await requireOwner();
+  const actor = String(form.get("actor") ?? "").trim();
+  if (!actor || actor.length > 200) reportTo(home + "?tab=favorites", "俳優名を確認してください");
+  const { error } = await db.from("wc_favorites").insert({ actor });
+  reportTo(
+    home + "?tab=favorites",
+    error && error.code !== "23505" ? "お気に入りを保存できません" : `${actor}をお気に入りに登録しました`,
+  );
+}
+
+export async function removeFavorite(form: FormData) {
+  const db = await requireOwner();
+  const actor = String(form.get("actor") ?? "").trim();
+  if (!actor || actor.length > 200) reportTo(home + "?tab=favorites", "俳優名を確認してください");
+  const { error } = await db.from("wc_favorites").delete().eq("actor", actor);
+  reportTo(home + "?tab=favorites", error ? "お気に入りを解除できません" : `${actor}をお気に入りから解除しました`);
+}
+
+export async function markFavoriteNotificationsRead() {
+  const db = await requireOwner();
+  const { error } = await db
+    .from("wc_notifications")
+    .update({ read_at: new Date().toISOString() })
+    .is("read_at", null);
+  reportTo(home + "?tab=favorites", error ? "通知を更新できません" : "未確認の変更を確認済みにしました");
 }

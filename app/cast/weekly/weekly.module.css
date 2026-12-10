@@ -167,6 +167,21 @@
 .empty {
   padding: 2rem 0;
 }
+.favorite {
+  border-top: 1px solid #e7e3d6;
+  padding-top: 0.8rem;
+  margin-top: 0.8rem;
+}
+.favorite h3 {
+  margin-right: auto;
+}
+.favorite ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+}
+.favorite li {
+  padding: 0.25rem 0;
+}
 .logout {
   margin-top: 2rem;
 }

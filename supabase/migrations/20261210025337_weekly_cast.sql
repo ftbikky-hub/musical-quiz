@@ -69,7 +69,6 @@ revoke all on public.wc_settings, public.wc_runs, public.wc_productions, public.
 grant select,update on public.wc_settings to service_role;
 grant select,insert,update on public.wc_runs to service_role;
 grant select,insert on public.wc_productions,public.wc_periods,public.wc_versions,public.wc_changes,public.wc_observations to service_role;
-
 -- One execution across all entry points. An interrupted process expires and cannot commit again.
 create function public.wc_begin(p_mode text) returns uuid language plpgsql security invoker set search_path='' as $$
 declare new_id uuid;
@@ -115,6 +114,7 @@ begin
   insert into public.wc_observations(run_id,url,period_id,version_id,period_raw,updated_raw,theater,added,changed)
   values(p_run,p->>'url',period,version,p->>'periodRaw',p->>'updatedRaw',p->>'theater',
          case when prev.id is null then jsonb_array_length(new_rows) else 0 end,change_count);
+
 end $$;
 revoke all on function public.wc_begin(text),public.wc_record(uuid,jsonb) from public,anon,authenticated,service_role;
 grant execute on function public.wc_begin(text),public.wc_record(uuid,jsonb) to service_role;
