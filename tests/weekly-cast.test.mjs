@@ -272,6 +272,83 @@ const orderMigration = await readFile(
   ),
   "utf8",
 );
+const alertsMigration = await readFile(
+  new URL("../supabase/migrations/20261210140800_weekly_cast_alerts.sql", import.meta.url),
+  "utf8",
+);
+for (const oldDefaults of [false, true]) test(`cast alert permissions, complete runs, Monday rollover, favorites and push dedup (${oldDefaults})`, async () => {
+  const db = new PGlite();
+  try {
+    await db.exec("create role anon; create role authenticated; create role service_role bypassrls; grant usage on schema public to anon, authenticated, service_role");
+    if (oldDefaults) await db.exec("alter default privileges in schema public grant all on tables to anon,authenticated,service_role");
+    for (const sql of [migration, favoriteMigration, repairMigration, orderMigration, alertsMigration]) await db.exec(sql);
+    for (const role of ["anon", "authenticated"]) {
+      await db.exec("set role " + role);
+      for (const table of ["wc_alerts", "wc_alert_baselines", "wc_push_config", "wc_push_subscriptions", "wc_push_deliveries"])
+        await assert.rejects(db.query("select * from " + table), /permission denied/);
+      await assert.rejects(db.query("select * from wc_claim_push()"), /permission denied/);
+      await db.exec("reset role");
+    }
+    await db.exec("set role service_role");
+    const scalar = async (sql, args = []) => Object.values((await db.query(sql, args)).rows[0])[0];
+    const count = (table) => scalar("select count(*)::int from " + table);
+    const a = (actor, role = "一", raw = "") => ({ category: "主要キャスト", actor, role, raw });
+    const show = (work, entries, day, kind = "weekly") => normalizeSheet({
+      ...sheet, work, performance: work, entries, kind,
+      starts: day, ends: kind === "weekly" ? (day === starts ? ends : "2026-12-20") : day,
+    });
+    async function run(sheets, { scope = "weekly", error = null, target = sheets.length } = {}) {
+      const id = await scalar("select wc_begin('import')");
+      await db.query("update wc_runs set mode='manual',target_count=$2,alert_scope=$3 where id=$1", [id,target,scope]);
+      for (const s of sheets) await db.query("select wc_record($1,$2)", [id,JSON.stringify(s)]);
+      await db.query("update wc_runs set finished_at=now(),error=$2 where id=$1", [id,error]);
+      return id;
+    }
+    await db.exec(`insert into wc_favorites(actor) values ('甲');
+      insert into wc_push_subscriptions(endpoint,keys,audience) values
+        ('all','{}','all'),('favorite','{}','favorites');`);
+    const initial = [show("作品A",[a("甲","一","7日"),a("乙","二")],starts),show("作品B",[a("丙")],starts)];
+    await run(initial);
+    assert.equal(await count("wc_alerts"), 0);
+
+    const monday = "2026-12-14";
+    const next = [show("作品A",[a("乙","二"),a("甲","一","14日")],monday),show("作品B",[a("丙")],monday)];
+    await run(next);
+    assert.equal(await count("wc_alerts"), 0);
+    const moved = [show("作品A",[a("丁"),a("乙","二")],monday),show("作品B",[a("甲"),a("戊","二")],monday)];
+    await run([moved[0]], { error: "解析エラー", target: 2 });
+    await run([moved[0]], { target: 2 });
+    assert.equal(await count("wc_alerts"), 0);
+    const runId = await run(moved);
+    assert.equal(await count("wc_alerts"), 2);
+    assert.equal(await scalar("select jsonb_array_length(changes) from wc_alerts where work='作品B'"), 2);
+    assert.equal(await scalar("select moves->0->>'actor' from wc_alerts where work='作品B'"), "甲");
+    assert.deepEqual(await scalar("select favorites from wc_alerts where work='作品A'"), ["甲"]);
+    assert.equal(await count("wc_notifications"), 0);
+    await run(moved);
+    await db.query("update wc_runs set finished_at=now() where id=$1", [runId]);
+    assert.equal(await count("wc_alerts"), 2);
+
+    // A different actor's added role is not a favorite change.
+    const different = [moved[0],show("作品B",[a("甲"),a("戊","二"),a("己","三")],monday)];
+    await run(different);
+    assert.equal(await count("wc_alerts"), 3);
+    assert.equal(await count("wc_push_deliveries"), 5);
+    for (let i=0;i<5;i++) assert.ok(await scalar("select alert_id from wc_claim_push()"));
+    assert.equal(await count("wc_claim_push()"), 0);
+    await db.exec("update wc_alerts set read_at=now()");
+    await assert.rejects(db.exec("update wc_alerts set work='改変'"), /permission denied/);
+
+    const actual = (actor, day) => [show("作品B",[a(actor)],day,"actual")];
+    await run(actual("甲","2026-12-14"), { scope: "actual" });
+    await run(actual("戊","2026-12-15"), { scope: "actual" });
+    assert.equal(await count("wc_alerts"), 3);
+    await run(actual("乙","2026-12-15"), { scope: "actual" });
+    assert.equal(await scalar("select count(*)::int from wc_alerts where kind='actual'"), 1);
+  } finally {
+    await db.close();
+  }
+});
 for (const oldDefaults of [false, true])
   test(
     "transactional snapshots, history, permissions, filters and independent periods with old grants " +

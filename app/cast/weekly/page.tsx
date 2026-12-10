@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PageHeading } from "@/components/theatre/PageHeading";
-import { ownerDatabase, readDatabase } from "@/lib/weekly-cast/owner";
+import { ownerDatabase, readDatabase, recoveryOwner } from "@/lib/weekly-cast/owner";
 import {
   changeLabels,
   isoDay,
@@ -11,7 +11,7 @@ import {
   tokyoDay,
   type CurrentSheet,
 } from "@/lib/weekly-cast/model";
-import { fetchCast, signIn, signOut } from "./actions";
+import { fetchCast, requestOwnerRecovery, setOwnerPassword, signIn, signOut } from "./actions";
 import {
   Card,
   Detail,
@@ -26,11 +26,13 @@ import {
 import { Admin } from "./admin";
 import { Favorites } from "./favorites";
 import { Search } from "./search";
+import { Alerts } from "./alerts";
 import styles from "./weekly.module.css";
 
 export const metadata: Metadata = {
   title: "キャスト情報 | THEATRE NOTES",
   robots: { index: false, follow: false },
+  manifest: "/cast-alerts.webmanifest",
 };
 export const dynamic = "force-dynamic";
 export const maxDuration = 240;
@@ -38,6 +40,7 @@ const tabs = {
   weekly: "週間キャスト",
   search: "キャスト検索",
   changes: "キャスト変更履歴",
+  alerts: "変更通知",
   favorites: "お気に入り俳優",
   admin: "取得管理",
 };
@@ -123,6 +126,7 @@ async function weekView(db: SupabaseClient, q: Params, isOwner: boolean) {
 }
 async function content(db: SupabaseClient, q: Params, isOwner: boolean) {
   const page = Math.max(1, Math.min(100000, parseInt(q.page, 10) || 1));
+  if (q.tab === "alerts") return <Alerts db={db} q={q} page={page} />;
   if (q.tab === "admin") return await Admin({ db, page });
   if (q.tab === "favorites") return await Favorites({ db });
   if (q.tab === "search") return await Search({ db, q, page });
@@ -190,7 +194,8 @@ export default async function Page({
     if (typeof v === "string") q[k] = v.slice(0, 400);
   const ownerDb = await ownerDatabase();
   const readDb = readDatabase();
-  const ownerOnly = q.tab === "admin" || q.tab === "favorites";
+  const ownerOnly = q.tab === "admin" || q.tab === "favorites" || q.tab === "alerts";
+  const passwordSetup = q.tab === "alerts" && q.recovery?.startsWith("password") && await recoveryOwner();
   const db = ownerOnly ? ownerDb : readDb;
   let panel;
   if (db) {
@@ -211,7 +216,19 @@ export default async function Page({
         title="キャスト情報"
         actions={<Link href="/cast">過去キャスト一覧 →</Link>}
       />
-      {db ? (
+      {passwordSetup ? (
+        <section className={styles.card}>
+          <h2>所有者パスワードを設定</h2>
+          <form action={setOwnerPassword} className={styles.stack}>
+            <label>新しいパスワード（12文字以上）
+              <input type="password" name="password" minLength={12} maxLength={72} autoComplete="new-password" required />
+            </label>
+            <button>パスワードを設定</button>
+          </form>
+          {q.recovery === "password-error" && <p role="alert">保存できませんでした。別のパスワードをお試しください。</p>}
+          {q.recovery === "password-invalid" && <p role="alert">12文字以上、UTF-8で72バイト以下のパスワードを入力してください。</p>}
+        </section>
+      ) : db ? (
         <>
           <nav aria-label="キャスト情報" className={styles.tabs}>
             {Object.entries(tabs).map(([key, label]) => (
@@ -236,9 +253,12 @@ export default async function Page({
         <section className={styles.card}>
           <h2>個人用キャスト情報</h2>
           <p>
-            取得管理・お気に入りの変更には、所有者のアカウントでログインしてください。
+            変更通知・取得管理・お気に入りを開くには、所有者のアカウントでログインしてください。
           </p>
           <form action={signIn} className={styles.stack}>
+            <input type="hidden" name="tab" value={q.tab} />
+            <input type="hidden" name="notice" value={q.notice} />
+            <input type="hidden" name="settings" value={q.settings} />
             <label>
               メールアドレス
               <input
@@ -266,6 +286,19 @@ export default async function Page({
                 : "ログインできません。アカウントを確認してください。"}
             </p>
           )}
+          <details open={Boolean(q.recovery && q.recovery !== "done")}>
+            <summary>所有者パスワードの初回設定・再設定</summary>
+            <form action={requestOwnerRecovery} className={styles.stack}>
+              <label>所有者のメールアドレス
+                <input name="email" type="email" autoComplete="email" required />
+              </label>
+              <button>設定用メールを送る</button>
+            </form>
+            {q.recovery === "sent" && <p role="status">対象のアドレスに設定用メールを送信しました。同じブラウザでリンクを開いてください。</p>}
+            {q.recovery === "error" && <p role="alert">設定用メールを送れませんでした。時間をおいて再度お試しください。</p>}
+            {(q.recovery === "expired" || q.recovery?.startsWith("password")) && <p role="alert">設定用リンクの期限が切れたか、別のブラウザで開かれました。メールを再送してください。</p>}
+          </details>
+          {q.recovery === "done" && <p role="status">パスワードを設定しました。設定したパスワードでログインしてください。</p>}
         </section>
       ) : (
         <section className={styles.card}>
