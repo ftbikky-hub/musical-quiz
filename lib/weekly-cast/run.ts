@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeSheet, mondayOf, shift, tokyoDay } from "./model.ts";
-import { discover, INDEX, officialReader, parseDetail } from "./source.ts";
+import { discover, INDEX, officialReader, parseCastPage } from "./source.ts";
 
 const message = (e: unknown) =>
   e instanceof Error ? e.message : "取得処理に失敗しました";
@@ -40,24 +40,33 @@ export async function runCast(
     } else {
       const read = await officialReader(),
         targets = discover(await read(INDEX));
-      await targetCount(targets.length);
+      let plannedSheets = targets.length;
+      await targetCount(plannedSheets);
       const today = tokyoDay();
       for (const target of targets) {
         try {
-          const sheet = parseDetail(await read(target.url), target);
-          if (
-            sheet.starts !==
-            (target.kind === "weekly" ? mondayOf(today) : shift(today, -1))
-          )
+          const sheets = parseCastPage(await read(target.url), target);
+          if (sheets.length > 1) {
+            plannedSheets += sheets.length - 1;
+            await targetCount(plannedSheets);
+          }
+          const expectedDate =
+            target.kind === "weekly" ? mondayOf(today) : shift(today, -1);
+          if (sheets.some((sheet) => sheet.starts !== expectedDate)) {
             throw new Error("掲載期間と対象期間が一致しません");
-          await record(sheet);
+          }
+          for (const sheet of sheets) await record(sheet);
         } catch (e) {
           const { error } = await db
             .from("wc_observations")
             .insert({ run_id: id, url: target.url, error: message(e) });
           if (error) throw new Error("取得エラーを記録できません");
           failure = "一部の公演を取得できませんでした";
-          if (/HTTP (3\d\d|401|403|429|5\d\d)|fetch failed|timeout/i.test(message(e)))
+          if (
+            /HTTP (3\d\d|401|403|429|5\d\d)|fetch failed|timeout/i.test(
+              message(e),
+            )
+          )
             break;
         }
       }

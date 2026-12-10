@@ -11,14 +11,17 @@ import {
 } from "../lib/weekly-cast/model.ts";
 import {
   discover,
-  parseDetail,
+  parseCastPage,
   officialReader,
 } from "../lib/weekly-cast/source.ts";
 import { runCast } from "../lib/weekly-cast/run.ts";
 
 const starts = "2026-12-07",
   ends = "2026-12-13";
-const target = { kind: "weekly", url: "https://www.shiki.jp/cast/example-a" };
+const target = {
+  kind: "weekly",
+  url: "https://www.shiki.jp/cast/weekly/1234_5678",
+};
 const sheet = {
   ...target,
   work: "検証用作品",
@@ -42,68 +45,103 @@ const sheet = {
     { category: "特別出演", role: "", actor: "戊", raw: "10日" },
   ],
 };
-const markup =
-  "<main><dl><dt>対象週</dt><dd>" +
-  sheet.periodRaw +
-  "</dd><dt>作品名</dt><dd>検証用作品</dd><dt>公演名</dt><dd>テスト公演</dd></dl><table><tr><th>出演者区分</th><th>役名</th><th>俳優名</th><th>出演予定日</th></tr>" +
-  sheet.entries
-    .map(
-      (x) =>
-        "<tr><td>" +
-        x.category +
-        "</td><td>" +
-        x.role +
-        "</td><td>" +
-        x.actor +
-        "</td><td>" +
-        x.raw +
-        "</td></tr>",
-    )
-    .join("") +
-  "</table></main>";
-test("semantic sample: discover all linked shows once and distinguish previous-day pages", () => {
-  const list =
-    '<main><h2>週間予定キャスト</h2><a href="/cast/a">作品A</a><a href="/cast/b">作品B</a><a href="/cast/a">A</a><h2>前日キャスト</h2><a href="/cast/other">前日</a></main>';
-  assert.deepEqual(
-    discover(list).map((t) => [new URL(t.url).pathname, t.kind]),
-    [
-      ["/cast/a", "weekly"],
-      ["/cast/b", "weekly"],
-      ["/cast/other", "actual"],
-    ],
-  );
+const previousTarget = {
+  kind: "actual",
+  url: "https://www.shiki.jp/cast/previous",
+};
+const nextTarget = {
+  kind: "weekly",
+  url: "https://www.shiki.jp/cast/weekly/2345_all",
+};
+const listPage = (targets = [target]) => `<div id="mainArea">
+  <h1 class="mainTitle">週間予定キャスト</h1>
+  <div id="leftcontents"><div class="productionList"><ul>
+    ${targets.map(({ url }) => `<li><a href="${url}">見本公演</a></li>`).join("")}
+  </ul></div><ul id="backLink"><li><a href="/cast/previous">前日キャストはこちら</a></li></ul></div>
+</div>`;
+const box = (
+  bill,
+  second,
+) => `<div class="generalFormTable"><table><tr><td colspan="2">
+  <table class="inTable"><tr><td class="top">役一</td><td>${bill}</td><tr>${second ?? ""}</table></td></tr>
+  <tr><td><br>【男性アンサンブル】<br>乙<br></td><td><br>【女性アンサンブル】<br>丙<br></td></tr>
+  <tr><td>【クワイヤ】<br>丁<br></td><td>【特別出演】<br>戊<br></td></tr>
+</table></div>`;
+const markup = `<div id="mainArea"><h1 class="mainTitle">週間予定キャスト</h1><div id="leftcontents">
+  <h2><span>『検証用作品　東京』　（試験劇場（地区））</span></h2>
+  <div class="titleBox020"><div class="articletit">今週のキャスト情報</div><span class="date">（2026/12/09 更新）</span></div>
+  ${box("甲　（7日（月）昼，9日（夜））<br>己（10日～13日）<br>")}
+</div></div>`;
+const previousMarkup = `<div id="mainArea"><h1 class="mainTitle">前日キャスト</h1>
+  <div class="titleBox"><h2 class="articletit">2026年12月09日の出演者</h2><span class="date">2026-12-10</span></div>
+  <div class="opusLink"><a name="top"></a><a href="#1234_1111_00">検証用作品</a><a href="#2345_1111_00">作品二</a></div>
+  <a name="1234_1111_00"></a><h3><span>『検証用作品　東京』　（試験劇場（地区））</span></h3>
+  ${box("甲", '<tr><td class="top"></td><td>庚</td><tr>')}
+  <a name="2345_1111_00"></a><h3><span>『作品二　全国』</span></h3>
+  ${box("己")}
+</div>`;
+
+test("official-shaped list discovers weekly shows and the single previous-day page", () => {
+  assert.deepEqual(discover(listPage([target, nextTarget])), [
+    target,
+    nextTarget,
+    previousTarget,
+  ]);
   assert.throws(() => discover("<main>お知らせ</main>"));
-  assert.throws(() => discover(list.replace("/cast/other", "/cast/a")));
+  assert.throws(() => discover(listPage([target, target])), /重複/);
+  assert.throws(
+    () =>
+      discover(
+        listPage([{ url: "https://example.org/cast/weekly/1234_5678" }]),
+      ),
+    /劇団四季/,
+  );
 });
-test("semantic sample: named cast, ensembles, choir, other categories and actuals", () => {
-  const out = parseDetail(markup, target);
-  assert.equal(out.entries.length, 5);
+test("official-shaped details preserve nested theater labels, named cast, original dates and grouping", () => {
+  const [weekly] = parseCastPage(markup, target);
+  assert.equal(weekly.entries.length, 6);
+  assert.equal(weekly.starts, starts);
+  assert.equal(weekly.ends, ends);
+  assert.equal(weekly.city, "東京");
+  assert.equal(weekly.theater, "試験劇場（地区）");
+  assert.equal(
+    weekly.entries.find((e) => e.actor === "甲").raw,
+    "（7日（月）昼，9日（夜））",
+  );
+  assert.deepEqual(weekly.entries.find((e) => e.actor === "甲").slots, [
+    { date: "2026-12-07", session: "昼" },
+    { date: "2026-12-09", session: "夜" },
+  ]);
   assert.deepEqual(
-    out.entries.map((e) => e.category).sort(),
-    sheet.entries.map((e) => e.category).sort(),
+    weekly.entries.find((e) => e.actor === "己").slots.map((slot) => slot.date),
+    ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"],
   );
-  const actual = parseDetail(
-    markup
-      .replace("対象週", "公演日")
-      .replace(sheet.periodRaw, "2026年12月09日"),
-    { ...target, kind: "actual" },
+  const actual = parseCastPage(previousMarkup, previousTarget);
+  assert.deepEqual(
+    actual.map((s) => s.work),
+    ["検証用作品", "作品二"],
   );
-  assert.equal(actual.starts, actual.ends);
-  assert.deepEqual(actual.entries.find((e) => e.actor === "乙").slots, [
+  assert.equal(actual[1].theater, "");
+  assert.equal(actual[0].entries.find((e) => e.actor === "庚").role, "");
+  assert.deepEqual(actual[0].entries.find((e) => e.actor === "乙").slots, [
     { date: "2026-12-09", session: null },
   ]);
   for (const bad of [
-    markup.replace("俳優名", "新列"),
-    markup.replace(
-      "</main>",
-      "<section>新形式のクワイヤ　見本 花子</section></main>",
-    ),
-    markup.replace("<td>甲", "<td>甲<br>乙"),
-    markup.replace("2026年", ""),
-    markup.replace("<td>戊", "<td>"),
-    markup.replace("</main>", "<table><tr><td>未知</td></tr></table></main>"),
+    markup.replace('class="inTable"', 'class="unknown"'),
+    markup.replace("（2026/12/09 更新）", "更新日不明"),
+    markup.replace("【クワイヤ】", "クワイヤ"),
+    markup.replace("役一</td><td>", "役一</td><td></td><td>"),
+    markup.replace("</table></div>", "</table><table></table></div>"),
   ])
-    assert.throws(() => parseDetail(bad, target));
+    assert.throws(() => parseCastPage(bad, target));
+  assert.throws(
+    () =>
+      parseCastPage(
+        previousMarkup.replace("#2345_1111_00", "#9999_1111_00"),
+        previousTarget,
+      ),
+    /目次/,
+  );
 });
 test("dates: do not infer unspecified dates or sessions, unknown tokens, contradictory weekdays or mixed raw text", () => {
   assert.deepEqual(parseSlots("７日（月）昼、9日夜、10日", starts, ends), [
@@ -118,6 +156,8 @@ test("dates: do not infer unspecified dates or sessions, unknown tokens, contrad
     "15日",
     "7日(火)",
     "7日(昼",
+    "9日～7日",
+    "9日（昼）～11日",
     "2025年12月7日",
     "12月7日以降",
   ])
@@ -386,13 +426,17 @@ test("offline captured HTML command checks coverage and compares independent exp
   const dir = await mkdtemp(join(tmpdir(), "cast-html-"));
   try {
     const date = "2026-12-09";
-    const actualUrl = new URL("example-actual", target.url).href;
+    const savedSource = (url, html) => {
+      const escaped = html
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+      return `<!-- saved from url=(${url.length})${url} --><div class="line-gutter-backdrop"></div><div class="source-container"><table><tr><td class="line-content">${escaped}</td></tr></table></div>`;
+    };
     const files = {
-      "index.html": `<main><h2>週間予定キャスト</h2><a href="${target.url}">週間</a><h2>前日キャスト</h2><a href="${actualUrl}">前日</a></main>`,
+      "index.html": savedSource("https://www.shiki.jp/cast/", listPage()),
       "weekly.html": markup,
-      "actual.html": markup
-        .replace("対象週", "公演日")
-        .replace(sheet.periodRaw, "2026年12月9日"),
+      "actual.html": previousMarkup,
     };
     await Promise.all(
       Object.entries(files).map(([name, content]) =>
@@ -400,7 +444,7 @@ test("offline captured HTML command checks coverage and compares independent exp
       ),
     );
     const categoryCounts = {
-      主要キャスト: 1,
+      主要キャスト: 2,
       男性アンサンブル: 1,
       女性アンサンブル: 1,
       クワイヤ: 1,
@@ -418,7 +462,7 @@ test("offline captured HTML command checks coverage and compares independent exp
           category: "主要キャスト",
           role: "役一",
           actor: "甲",
-          raw: "7日(月)昼、9日夜",
+          raw: "（7日（月）昼，9日（夜））",
           slots: [
             { date: starts, session: "昼" },
             { date, session: "夜" },
@@ -429,19 +473,24 @@ test("offline captured HTML command checks coverage and compares independent exp
     const actual = {
       ...weekly,
       file: "actual.html",
-      url: actualUrl,
+      url: previousTarget.url,
       kind: "actual",
       starts: date,
       ends: date,
       samples: [
         {
           category: "男性アンサンブル",
-          role: "1枠",
+          role: "",
           actor: "乙",
           raw: "",
           slots: [{ date, session: null }],
         },
       ],
+    };
+    const secondActual = {
+      ...actual,
+      work: "作品二",
+      categoryCounts: { ...categoryCounts, 主要キャスト: 1 },
     };
     const manifest = join(dir, "manifest.json");
     const run = async (details, weeklyCount = 1) => {
@@ -455,9 +504,12 @@ test("offline captured HTML command checks coverage and compares independent exp
         { encoding: "utf8" },
       );
     };
-    const passed = await run([weekly, actual]);
+    const passed = await run([weekly, actual, secondActual]);
     assert.equal(passed.status, 0, passed.stderr);
     assert.match(passed.stdout, /週間 1、前日 1/);
+    const missing = await run([weekly, actual]);
+    assert.equal(missing.status, 1);
+    assert.match(missing.stderr, /前日詳細の照合未完了 作品二/);
     const mismatch = await run(
       [{ ...weekly, categoryCounts: { 主要キャスト: 1 } }],
       2,

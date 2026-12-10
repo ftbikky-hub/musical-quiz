@@ -57,43 +57,69 @@ export function sourceUrl(input: string) {
   return u.href;
 }
 
-// Only consume an expression if every component is understood. Never assign all dates by default.
+function dateLabel(raw: string) {
+  const text = raw.normalize("NFKC").trim();
+  if (!text.startsWith("(") || !text.endsWith(")")) return text;
+  let depth = 0;
+  for (let index = 0; index < text.length; index++) {
+    if (text[index] === "(") depth++;
+    if (text[index] === ")" && --depth === 0 && index !== text.length - 1)
+      return text;
+  }
+  return depth === 0 ? text.slice(1, -1).trim() : text;
+}
+
+// Only consume an expression if every component is understood.
 export function parseSlots(raw: string, starts: string, ends: string): Slot[] {
-  if (!raw.trim()) return [];
+  const label = dateLabel(raw);
+  if (!label) return [];
   const dates: string[] = [];
   for (let day = starts; day <= ends && dates.length < 7; day = shift(day, 1))
     dates.push(day);
-  const slots = new Map<string, Slot>();
-  for (const piece of raw
-    .normalize("NFKC")
-    .trim()
-    .split(/[、,・\n]/)) {
+  function parsePoint(piece: string): Slot | null {
     const match = piece
       .trim()
       .match(
         /^(?:(\d{4})[年/-])?(?:(\d{1,2})[月/-])?(\d{1,2})日?(?:\(([月火水木金土日])\))?\s*(?:([昼夜])(?:公演)?|\(([昼夜])(?:公演)?\))?$/,
       );
-    if (!match) return [];
+    if (!match) return null;
     const [, year, month, n, weekday, plainTime, parenthesizedTime] = match;
-    const time = plainTime || parenthesizedTime;
     const candidates = dates.filter(
-      (d) =>
-        (!year || +d.slice(0, 4) === +year) &&
-        (!month || +d.slice(5, 7) === +month) &&
-        +d.slice(8) === +n &&
+      (day) =>
+        (!year || +day.slice(0, 4) === +year) &&
+        (!month || +day.slice(5, 7) === +month) &&
+        +day.slice(8) === +n &&
         (!weekday ||
-          "日月火水木金土"[new Date(d + "T00:00:00Z").getUTCDay()] === weekday),
+          "日月火水木金土"[new Date(day + "T00:00:00Z").getUTCDay()] ===
+            weekday),
     );
-    if (candidates.length !== 1) return [];
-    const slot = {
+    if (candidates.length !== 1) return null;
+    return {
       date: candidates[0],
-      session: (time || null) as Slot["session"],
+      session: (plainTime || parenthesizedTime || null) as Slot["session"],
     };
-    slots.set(slot.date + (time || ""), slot);
+  }
+  const slots = new Map<string, Slot>();
+  for (const piece of label.split(/[、,・\n]/u)) {
+    const [first, last, ...rest] = piece.split(/[~〜]/u);
+    const start = parsePoint(first);
+    if (!start || rest.length) return [];
+    if (last === undefined) {
+      slots.set(start.date + (start.session ?? ""), start);
+      continue;
+    }
+    const end = parsePoint(last);
+    if (!end || start.session || end.session || end.date < start.date)
+      return [];
+    for (const date of dates.filter(
+      (date) => date >= start.date && date <= end.date,
+    )) {
+      slots.set(date, { date, session: null });
+    }
   }
   return [...slots.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([, v]) => v);
+    .map(([, slot]) => slot);
 }
 
 function value(
@@ -132,17 +158,18 @@ export function normalizeSheet(input: unknown): CastSheet {
       throw new Error("配役行の形式が不正です");
     value(row, "raw", false);
     const raw = (row.raw ?? "") as string;
+    const label = dateLabel(raw);
     return {
       category: value(row, "category"),
       role: value(row, "role", false),
       actor: value(row, "actor"),
       raw,
       slots:
-        kind === "actual" && /^(?:[昼夜](?:公演)?)?$/.test(raw.trim())
+        kind === "actual" && /^(?:[昼夜](?:公演)?)?$/.test(label)
           ? [
               {
                 date: starts,
-                session: (raw.trim()[0] || null) as Slot["session"],
+                session: (label[0] || null) as Slot["session"],
               },
             ]
           : parseSlots(raw, starts, ends),

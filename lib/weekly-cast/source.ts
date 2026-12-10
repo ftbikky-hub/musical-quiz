@@ -1,143 +1,238 @@
-import { load } from "cheerio";
+import { load, type CheerioAPI } from "cheerio";
 import robotsParser from "robots-parser";
-import { isoDay, normalizeSheet, sourceUrl } from "./model.ts";
+import { isoDay, mondayOf, normalizeSheet, shift, sourceUrl } from "./model.ts";
 
 export const INDEX = "https://www.shiki.jp/cast/";
 const AGENT = "TheatreNotesCast/1.0";
-type Kind = "weekly" | "actual";
-export type Target = { url: string; kind: Kind };
-const compact = (s: string) => s.replace(/\s/g, "");
-function kindOf(s: string): Kind | undefined {
-  if (/前日.*キャスト/.test(s)) return "actual";
-  if (/週間.*キャスト/.test(s)) return "weekly";
-}
-export function discover(html: string): Target[] {
-  const $ = load(html),
-    found = new Map<string, Target>();
-  const main = $("main").length ? $("main") : $("body");
-  let section: Kind | undefined;
-  for (const node of main.find("h1,h2,h3,a[href]")) {
-    const el = $(node),
-      label = compact(el.text());
-    if (!el.is("a")) {
-      const kind = kindOf(label);
-      if (kind || el.is("h1,h2")) section = kind;
-      continue;
-    }
-    const href = new URL(el.attr("href")!, INDEX);
-    if (
-      href.origin !== new URL(INDEX).origin ||
-      !href.pathname.startsWith("/cast/") ||
-      href.hash ||
-      href.href === INDEX
-    )
-      continue;
-    const kind = kindOf(label) ?? section;
-    if (!kind) throw new Error("一覧の情報種別を判定できません");
-    const url = sourceUrl(href.href);
-    if (found.has(url) && found.get(url)?.kind !== kind)
-      throw new Error("一覧のリンク種別が一致しません");
-    found.set(url, { url, kind });
-  }
-  if (!Array.from(found.values()).some((x) => x.kind === "weekly"))
-    throw new Error("週間公演リンクを確認できません");
-  return [...found.values()];
+export type Target = { url: string; kind: "weekly" | "actual" };
+
+function castArea($: CheerioAPI, title: string) {
+  const main = $("#mainArea");
+  const heading = main.children("h1.mainTitle");
+  if (
+    main.length !== 1 ||
+    heading.length !== 1 ||
+    heading.text().trim() !== title
+  )
+    throw new Error("公式キャストページの見出しを確認できません");
+  return main;
 }
 
-// Semantic adapter. Reject unrecognised layouts instead of interpreting a partial page as removals.
-export function parseDetail(html: string, target: Target) {
-  const $ = load(html),
-    main = $("main").length ? $("main") : $("body");
-  const remainder = main.clone();
-  remainder.find("table,dl,h1,h2,h3,nav,footer,script,style").remove();
-  if (compact(remainder.text()))
-    throw new Error("配役表の外に未対応の記載があります");
-  const metadata = new Map<string, string>();
-  const knownFields = new Set([
-    "対象週",
-    "公演日",
-    "作品名",
-    "公演名",
-    "開催地",
-    "劇場名",
-    "更新日",
-  ]);
-  main.find("dt").each((_, n) => {
-    const next = $(n).next("dd");
-    const field = compact($(n).text());
-    if (!next.length || !knownFields.has(field) || metadata.has(field))
-      throw new Error("公演情報の掲載形式が未対応です");
-    metadata.set(field, next.text().trim());
-  });
-  const rawPeriod =
-    metadata.get(target.kind === "weekly" ? "対象週" : "公演日") ?? "";
-  const period = rawPeriod
-    .normalize("NFKC")
-    .match(
-      /^(\d{4})[年/-](\d{1,2})[月/-](\d{1,2})日?(?:\s*[〜~～]\s*(?:(\d{4})[年/-])?(\d{1,2})[月/-](\d{1,2})日?)?$/,
-    );
-  if (!period || (target.kind === "weekly") !== !!period[6])
-    throw new Error("対象期間の掲載表記を判定できません");
-  const iso = (y: string, m: string, d: string) =>
-    [y, m.padStart(2, "0"), d.padStart(2, "0")].join("-");
-  const starts = iso(period[1], period[2], period[3]),
-    ends = period[6]
-      ? iso(period[4] || period[1], period[5], period[6])
-      : starts;
-  if (!isoDay(starts) || !isoDay(ends)) throw new Error("掲載日付が不正です");
-  const entries = [];
-  for (const table of main.find("table")) {
-    const rows = $(table).find("tr").toArray();
-    const columns = $(rows.shift())
-      .children("th")
-      .map((_, n) => compact($(n).text()))
-      .get();
-    const category = columns.indexOf("出演者区分"),
-      role = columns.indexOf("役名"),
-      actor = columns.indexOf("俳優名");
-    const date = columns.indexOf("出演予定日");
+export function discover(html: string): Target[] {
+  const $ = load(html);
+  const main = castArea($, "週間予定キャスト");
+  const list = main.find("#leftcontents > .productionList");
+  const items = list.children("ul").children();
+  if (list.length !== 1 || !items.length || items.length > 50)
+    throw new Error("週間公演一覧の構造を確認できません");
+
+  const weekly = items.toArray().map((item) => {
+    const link = $(item).children("a[href]");
+    if (!$(item).is("li") || link.length !== 1 || !link.text().trim())
+      throw new Error("週間公演リンクを確認できません");
+    const url = new URL(link.attr("href")!, INDEX);
     if (
-      new Set(columns).size !== columns.length ||
-      actor < 0 ||
-      category < 0 ||
-      !rows.length ||
-      columns.some(
-        (c) => !["役名", "出演者区分", "俳優名", "出演予定日"].includes(c),
-      )
+      !/^\/cast\/weekly\/\d+_(?:\d+|all)$/.test(url.pathname) ||
+      url.search ||
+      url.hash
     )
-      throw new Error("配役表の列構成が未対応です");
-    for (const row of rows) {
-      const cells = $(row).children("td,th");
-      if (
-        cells.length !== columns.length ||
-        cells.find("br").length ||
-        cells.filter("[colspan],[rowspan]").length
-      )
-        throw new Error("結合セル・複数行の割り当てを確認してください");
-      const name = cells.eq(actor).text().trim();
-      if (/[、,／/\n]/.test(name))
-        throw new Error("複数俳優の行を確認してください");
-      entries.push({
-        category: cells.eq(category).text(),
-        role: role < 0 ? "" : cells.eq(role).text(),
-        actor: name,
-        raw: date < 0 ? "" : cells.eq(date).text(),
-      });
+      throw new Error("週間公演リンクの形式が未対応です");
+    return { kind: "weekly" as const, url: sourceUrl(url.href) };
+  });
+  if (new Set(weekly.map((item) => item.url)).size !== weekly.length)
+    throw new Error("週間公演リンクが重複しています");
+  const previous = main.find("#leftcontents > #backLink a[href]");
+  const url = new URL(previous.attr("href") ?? "", INDEX).href;
+  if (previous.length !== 1 || url !== new URL("previous", INDEX).href)
+    throw new Error("前日キャストへのリンクを確認できません");
+  return [...weekly, { kind: "actual", url }];
+}
+
+function productionFromHeading(text: string) {
+  const heading = text.trim().match(/^『([^』]+)』(?:\s*（(.+)）)?$/u);
+  if (!heading) throw new Error("公演名と劇場名の掲載形式が未対応です");
+  const performance = heading[1].trim();
+  const location = performance.match(/^(.+)　([^　]+)$/u);
+  return {
+    performance,
+    work: location?.[1].trim() ?? performance,
+    city: location?.[2].trim() ?? "",
+    theater: heading[2]?.trim() ?? "",
+  };
+}
+
+function dayFromLabel(value: string, pattern: RegExp) {
+  const match = value.normalize("NFKC").trim().match(pattern);
+  if (!match) throw new Error("公式の日付表記を確認できません");
+  const date =
+    match[1] +
+    "-" +
+    match[2].padStart(2, "0") +
+    "-" +
+    match[3].padStart(2, "0");
+  if (!isoDay(date)) throw new Error("公式の日付が不正です");
+  return date;
+}
+
+function entriesFromBox($: CheerioAPI, box: ReturnType<CheerioAPI>) {
+  const outer = box.children("table");
+  const first = outer.children("tbody").children("tr").first();
+  const castTable = first.children("td").children("table.inTable");
+  if (
+    box.length !== 1 ||
+    outer.length !== 1 ||
+    castTable.length !== 1 ||
+    first.children().length !== 1 ||
+    box.find("table").length !== 2
+  )
+    throw new Error("公演の配役表を確認できません");
+
+  const lines = (cell: ReturnType<CheerioAPI>) => {
+    const copy = cell.clone();
+    if (copy.find("script,style,table").length)
+      throw new Error("配役セルの形式が未対応です");
+    copy.find("br").replaceWith("\u2028");
+    return copy
+      .text()
+      .split("\u2028")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  };
+  const entry = (line: string, category: string, role: string) => {
+    const fields = line.match(/^([^（(）)]+?)(?:\s*([（(][\s\S]*[）)]))?$/u);
+    if (
+      !fields ||
+      !fields[1].trim() ||
+      /^(?:[-―—－]+|未定|休演|調整中)$/.test(fields[1].trim())
+    )
+      throw new Error("出演者名を確認できません");
+    return {
+      category,
+      role,
+      actor: fields[1].trim().replace(/\s+/gu, " "),
+      raw: fields[2] ?? "",
+    };
+  };
+  const rows = castTable.children("tbody").children("tr");
+  const entries = [];
+  for (const row of rows) {
+    const cells = $(row).children();
+    // The source uses an extra opening <tr> where a closing tag belongs.
+    if (!cells.length && !$(row).text().trim()) continue;
+    if (
+      cells.length !== 2 ||
+      !cells.eq(0).is("td.top") ||
+      !cells.eq(1).is("td") ||
+      cells.is("[colspan],[rowspan]") ||
+      cells.eq(0).children().length
+    )
+      throw new Error("役と出演者の行構造が未対応です");
+    const names = lines(cells.eq(1));
+    if (!names.length) throw new Error("配役に空欄があります");
+    for (const name of names)
+      entries.push(entry(name, "主要キャスト", cells.eq(0).text().trim()));
+  }
+  if (!entries.length) throw new Error("主要キャストを確認できません");
+
+  for (const row of first.nextAll()) {
+    const cells = $(row).children();
+    if (!cells.length || cells.not("td").length)
+      throw new Error("出演者区分の行構造が未対応です");
+    for (const cell of cells) {
+      const [label, ...names] = lines($(cell));
+      const category = label?.match(/^【([^】]+)】$/u)?.[1];
+      if (!category || !names.length)
+        throw new Error("出演者区分または出演者を確認できません");
+      for (const name of names) entries.push(entry(name, category, ""));
     }
   }
-  return normalizeSheet({
-    kind: target.kind,
-    starts,
-    ends,
-    periodRaw: rawPeriod,
-    work: metadata.get("作品名"),
-    performance: metadata.get("公演名"),
-    city: metadata.get("開催地"),
-    theater: metadata.get("劇場名"),
-    updatedRaw: metadata.get("更新日"),
-    url: target.url,
-    entries,
-  });
+  return entries;
+}
+
+export function parseCastPage(html: string, target: Target) {
+  const $ = load(html);
+  if (target.kind === "weekly") {
+    const main = castArea($, "週間予定キャスト");
+    const content = main.children("#leftcontents");
+    const heading = content.children("h2");
+    const titleBox = heading.next(".titleBox020");
+    const updatedRaw = titleBox.children(".date").text().trim();
+    const periodRaw = titleBox.children(".articletit").text().trim();
+    const box = titleBox.next(".generalFormTable");
+    if (
+      heading.length !== 1 ||
+      main.find(".generalFormTable").length !== 1 ||
+      periodRaw !== "今週のキャスト情報" ||
+      titleBox.children(".date").length !== 1
+    )
+      throw new Error("週間詳細の掲載形式が未対応です");
+    const updated = dayFromLabel(
+      updatedRaw,
+      /^\((\d{4})\/(\d{1,2})\/(\d{1,2})\s*更新\)$/u,
+    );
+    // The page labels the cast as “this week” and provides its update date.
+    // The runner also checks that this is the current Tokyo week before persisting.
+    const starts = mondayOf(updated);
+    return [
+      normalizeSheet({
+        ...target,
+        ...productionFromHeading(heading.text()),
+        starts,
+        ends: shift(starts, 6),
+        periodRaw,
+        updatedRaw,
+        entries: entriesFromBox($, box),
+      }),
+    ];
+  }
+
+  const main = castArea($, "前日キャスト");
+  const dateBox = main.children(".titleBox");
+  const periodRaw = dateBox.children("h2.articletit").text().trim();
+  const updatedRaw = dateBox.children(".date").text().trim();
+  const day = dayFromLabel(
+    periodRaw,
+    /^(\d{4})年(\d{1,2})月(\d{1,2})日の出演者$/u,
+  );
+  const updated = dayFromLabel(updatedRaw, /^(\d{4})-(\d{1,2})-(\d{1,2})$/u);
+  if (updated <= day)
+    throw new Error("前日キャストの更新日と公演日が一致しません");
+  const headingList = main.children("h3");
+  const expected = main
+    .children(".opusLink")
+    .find('a[href^="#"]')
+    .toArray()
+    .map((link) => $(link).attr("href")!.slice(1));
+  const names = headingList
+    .toArray()
+    .map((heading) => $(heading).prev("a[name]").attr("name"));
+  if (
+    !expected.length ||
+    dateBox.length !== 1 ||
+    dateBox.find(".date,h2.articletit").length !== 2 ||
+    main.find(".generalFormTable").length !== headingList.length ||
+    expected.length !== names.length ||
+    new Set(expected).size !== expected.length ||
+    expected.some(
+      (key, index) => !/^\d+_\d+_\d+$/.test(key) || key !== names[index],
+    )
+  )
+    throw new Error("前日キャストの目次と公演詳細が一致しません");
+
+  const sheets = headingList.toArray().map((heading) =>
+    normalizeSheet({
+      ...target,
+      ...productionFromHeading($(heading).text()),
+      starts: day,
+      ends: day,
+      periodRaw,
+      updatedRaw,
+      entries: entriesFromBox($, $(heading).next(".generalFormTable")),
+    }),
+  );
+  if (new Set(sheets.map((sheet) => sheet.performance)).size !== sheets.length)
+    throw new Error("同一公演に複数の前日配役表があります");
+  return sheets;
 }
 
 type ObserveResponse = (status: number, contentType: string) => void;
@@ -184,10 +279,10 @@ export async function officialReader() {
 // Keep this client shared by the gated production crawler and connection diagnostics.
 export async function createRobotsReader(observeRobots?: ObserveResponse) {
   const robotsUrl = new URL("/robots.txt", INDEX).href;
-  const rules = robotsParser(
-    robotsUrl,
-    await readPage(robotsUrl, observeRobots),
-  );
+  const robotsText = await readPage(robotsUrl, observeRobots);
+  if (robotsText.trimStart().startsWith("<"))
+    throw new Error("robots.txt の本文を確認できません");
+  const rules = robotsParser(robotsUrl, robotsText);
   const delay = Math.max(1500, (rules.getCrawlDelay(AGENT) ?? 0) * 1000);
   if (delay > 15000)
     throw new Error("指定されたアクセス間隔では実行できません");
