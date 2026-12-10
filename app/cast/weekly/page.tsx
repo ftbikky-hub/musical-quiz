@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PageHeading } from "@/components/theatre/PageHeading";
-import { ownerDatabase } from "@/lib/weekly-cast/owner";
+import { ownerDatabase, readDatabase } from "@/lib/weekly-cast/owner";
 import {
   changeLabels,
   isoDay,
@@ -41,7 +41,7 @@ const tabs = {
   favorites: "お気に入り俳優",
   admin: "取得管理",
 };
-async function weekView(db: SupabaseClient, q: Params) {
+async function weekView(db: SupabaseClient, q: Params, isOwner: boolean) {
   const week = mondayOf(isoDay(q.week || "") ? q.week : tokyoDay());
   const [sheets, last] = await Promise.all([
     db
@@ -96,7 +96,7 @@ async function weekView(db: SupabaseClient, q: Params) {
         </form>
         <div className={styles.bar}>
           <small>最終取得 {stamp(last.data[0]?.started_at)}（日本時間）</small>
-          {process.env.SHIKI_CAST_SOURCE_REVIEWED === "true" ? (
+          {isOwner && process.env.SHIKI_CAST_SOURCE_REVIEWED === "true" ? (
             <form action={fetchCast}>
               <button>手動更新</button>
             </form>
@@ -121,7 +121,7 @@ async function weekView(db: SupabaseClient, q: Params) {
     </>
   );
 }
-async function content(db: SupabaseClient, q: Params) {
+async function content(db: SupabaseClient, q: Params, isOwner: boolean) {
   const page = Math.max(1, Math.min(100000, parseInt(q.page, 10) || 1));
   if (q.tab === "admin") return await Admin({ db, page });
   if (q.tab === "favorites") return await Favorites({ db });
@@ -178,7 +178,7 @@ async function content(db: SupabaseClient, q: Params) {
       <p>公演が見つかりません。</p>
     );
   }
-  return await weekView(db, q);
+  return await weekView(db, q, isOwner);
 }
 export default async function Page({
   searchParams,
@@ -188,11 +188,14 @@ export default async function Page({
   const q: Params = {};
   for (const [k, v] of Object.entries(await searchParams))
     if (typeof v === "string") q[k] = v.slice(0, 400);
-  const db = await ownerDatabase();
+  const ownerDb = await ownerDatabase();
+  const readDb = readDatabase();
+  const ownerOnly = q.tab === "admin" || q.tab === "favorites";
+  const db = ownerOnly ? ownerDb : readDb;
   let panel;
   if (db) {
     try {
-      panel = await content(db, q);
+      panel = await content(db, q, Boolean(ownerDb));
     } catch {
       panel = (
         <p role="alert">
@@ -223,15 +226,17 @@ export default async function Page({
           </nav>
           {q.message && <p role="status">{q.message}</p>}
           {panel}
-          <form className={styles.logout} action={signOut}>
-            <button>ログアウト</button>
-          </form>
+          {ownerDb && (
+            <form className={styles.logout} action={signOut}>
+              <button>ログアウト</button>
+            </form>
+          )}
         </>
-      ) : (
+      ) : ownerOnly ? (
         <section className={styles.card}>
           <h2>個人用キャスト情報</h2>
           <p>
-            週間キャストの閲覧・更新には、所有者のアカウントでログインしてください。
+            取得管理・お気に入りの変更には、所有者のアカウントでログインしてください。
           </p>
           <form action={signIn} className={styles.stack}>
             <label>
@@ -261,6 +266,13 @@ export default async function Page({
                 : "ログインできません。アカウントを確認してください。"}
             </p>
           )}
+        </section>
+      ) : (
+        <section className={styles.card}>
+          <h2>キャスト情報を表示できません</h2>
+          <p>
+            閲覧用データベースの設定を確認してください。所有者ログインは必要ありません。
+          </p>
         </section>
       )}
     </main>

@@ -1,7 +1,7 @@
-import { ownerDatabase } from "@/lib/weekly-cast/owner";
+import { readDatabase } from "@/lib/weekly-cast/owner";
 export async function GET(request: Request) {
-  const db = await ownerDatabase();
-  if (!db) return new Response(null, { status: 403 });
+  const db = readDatabase();
+  if (!db) return new Response(null, { status: 503 });
   const q = new URL(request.url).searchParams,
     field = q.get("field"),
     term = q.get("q")?.trim() ?? "";

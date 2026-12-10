@@ -24,6 +24,14 @@ export async function ownerDatabase() {
   const { data, error } = await authClient().auth.getUser(token);
   return !error && data.user?.id === owner ? supabaseAdmin : null;
 }
+
+// 閲覧用の読み取りはアプリケーションサーバーから行う。
+// service_role はこのモジュールを使うサーバー側コードから外へ渡さず、
+// Supabase の anon/authenticated ロールには引き続き週間キャストを公開しない。
+export function readDatabase() {
+  return supabaseAdmin;
+}
+
 export async function setSession(token: string, expires: number) {
   (await cookies()).set(cookieName, token, {
     httpOnly: true,
