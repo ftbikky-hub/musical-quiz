@@ -84,14 +84,16 @@ function dayFromLabel(value: string, pattern: RegExp) {
 
 function entriesFromBox($: CheerioAPI, box: ReturnType<CheerioAPI>) {
   const outer = box.children("table");
-  const first = outer.children("tbody").children("tr").first();
-  const castTable = first.children("td").children("table.inTable");
+  const rows = outer.children("tbody").children("tr");
+  const first = rows.first();
+  const castTables = outer.find("table.inTable");
   if (
     box.length !== 1 ||
     outer.length !== 1 ||
-    castTable.length !== 1 ||
+    !castTables.length ||
     first.children().length !== 1 ||
-    box.find("table").length !== 2
+    first.children("td").children("table.inTable").length !== 1 ||
+    box.find("table").length !== castTables.length + 1
   )
     throw new Error("公演の配役表を確認できません");
 
@@ -121,39 +123,52 @@ function entriesFromBox($: CheerioAPI, box: ReturnType<CheerioAPI>) {
       raw: fields[2] ?? "",
     };
   };
-  const rows = castTable.children("tbody").children("tr");
   const entries = [];
+  const parseRoleTable = (table: ReturnType<CheerioAPI>) => {
+    for (const row of table.children("tbody").children("tr")) {
+      const cells = $(row).children();
+      // The source uses an extra opening <tr> where a closing tag belongs.
+      if (!cells.length && !$(row).text().trim()) continue;
+      if (
+        cells.length !== 2 ||
+        !cells.eq(0).is("td.top") ||
+        !cells.eq(1).is("td") ||
+        cells.is("[colspan],[rowspan]") ||
+        cells.eq(0).children().length
+      )
+        throw new Error("役と出演者の行構造が未対応です");
+      const names = lines(cells.eq(1));
+      if (!names.length) throw new Error("配役に空欄があります");
+      for (const name of names)
+        entries.push(entry(name, "主要キャスト", cells.eq(0).text().trim()));
+    }
+  };
   for (const row of rows) {
-    const cells = $(row).children();
-    // The source uses an extra opening <tr> where a closing tag belongs.
-    if (!cells.length && !$(row).text().trim()) continue;
-    if (
-      cells.length !== 2 ||
-      !cells.eq(0).is("td.top") ||
-      !cells.eq(1).is("td") ||
-      cells.is("[colspan],[rowspan]") ||
-      cells.eq(0).children().length
-    )
-      throw new Error("役と出演者の行構造が未対応です");
-    const names = lines(cells.eq(1));
-    if (!names.length) throw new Error("配役に空欄があります");
-    for (const name of names)
-      entries.push(entry(name, "主要キャスト", cells.eq(0).text().trim()));
-  }
-  if (!entries.length) throw new Error("主要キャストを確認できません");
-
-  for (const row of first.nextAll()) {
     const cells = $(row).children();
     if (!cells.length || cells.not("td").length)
       throw new Error("出演者区分の行構造が未対応です");
-    for (const cell of cells) {
-      const [label, ...names] = lines($(cell));
+    const nestedTables = $(row).find("table.inTable");
+    if (nestedTables.length) {
+      for (const table of nestedTables) parseRoleTable($(table));
+      continue;
+    }
+    const cellLines = cells
+      .toArray()
+      .map((cell) => ({ cell: $(cell), names: lines($(cell)) }));
+    if (
+      cellLines.every(({ names }) => !names.length) &&
+      $(row).find("hr").length
+    )
+      continue;
+    for (const { cell, names } of cellLines) {
+      const [label, ...actors] = names;
       const category = label?.match(/^【([^】]+)】$/u)?.[1];
-      if (!category || !names.length)
+      if (!category || !actors.length)
         throw new Error("出演者区分または出演者を確認できません");
-      for (const name of names) entries.push(entry(name, category, ""));
+      for (const name of actors) entries.push(entry(name, category, ""));
     }
   }
+  if (!entries.length) throw new Error("主要キャストを確認できません");
   return entries;
 }
 
