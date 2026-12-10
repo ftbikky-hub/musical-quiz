@@ -57,7 +57,7 @@ export async function runCast(
             .insert({ run_id: id, url: target.url, error: message(e) });
           if (error) throw new Error("取得エラーを記録できません");
           failure = "一部の公演を取得できませんでした";
-          if (/HTTP (403|429|5\d\d)|fetch failed|timeout/i.test(message(e)))
+          if (/HTTP (3\d\d|401|403|429|5\d\d)|fetch failed|timeout/i.test(message(e)))
             break;
         }
       }

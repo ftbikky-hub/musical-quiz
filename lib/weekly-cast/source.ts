@@ -140,13 +140,16 @@ export function parseDetail(html: string, target: Target) {
   });
 }
 
-async function readPage(url: string) {
+type ObserveResponse = (status: number, contentType: string) => void;
+
+async function readPage(url: string, observe?: ObserveResponse) {
   const r = await fetch(url, {
     headers: { "User-Agent": AGENT },
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(12000),
     cache: "no-store",
   });
+  observe?.(r.status, r.headers.get("content-type") ?? "");
   if (!r.ok || !r.body) throw new Error("公式サイト HTTP " + r.status);
   const reader = r.body.getReader(),
     chunks: Uint8Array[] = [];
@@ -175,15 +178,24 @@ export async function officialReader() {
     throw new Error(
       "公式サイトの利用条件・構造が未確認です。手動取り込みをご利用ください",
     );
-  const robotsUrl = "https://www.shiki.jp/robots.txt";
-  const rules = robotsParser(robotsUrl, await readPage(robotsUrl));
+  return createRobotsReader();
+}
+
+// Keep this client shared by the gated production crawler and connection diagnostics.
+export async function createRobotsReader(observeRobots?: ObserveResponse) {
+  const robotsUrl = new URL("/robots.txt", INDEX).href;
+  const rules = robotsParser(
+    robotsUrl,
+    await readPage(robotsUrl, observeRobots),
+  );
   const delay = Math.max(1500, (rules.getCrawlDelay(AGENT) ?? 0) * 1000);
   if (delay > 15000)
     throw new Error("指定されたアクセス間隔では実行できません");
-  return async (url: string) => {
-    if (rules.isAllowed(sourceUrl(url), AGENT) !== true)
+  return async (url: string, observe?: ObserveResponse) => {
+    const canonicalUrl = sourceUrl(url);
+    if (rules.isAllowed(canonicalUrl, AGENT) !== true)
       throw new Error("robots.txt の取得条件を満たしていません");
     await new Promise((resolve) => setTimeout(resolve, delay));
-    return readPage(url);
+    return readPage(canonicalUrl, observe);
   };
 }

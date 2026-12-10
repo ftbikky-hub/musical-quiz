@@ -1,0 +1,26 @@
+name: Weekly cast HTTP check
+on:
+  push:
+    branches:
+      - diagnostics/weekly-cast-http
+permissions:
+  contents: read
+concurrency:
+  group: weekly-cast-http-check
+  cancel-in-progress: false
+jobs:
+  check:
+    if: vars.SHIKI_CAST_PROBE_APPROVED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts --omit=dev --no-audit --no-fund
+      - run: node scripts/weekly-cast-probe.mts
+        env:
+          SHIKI_CAST_PROBE_APPROVED: ${{ vars.SHIKI_CAST_PROBE_APPROVED }}
+          SHIKI_CAST_PROBE_DETAIL_URL: ${{ vars.SHIKI_CAST_PROBE_DETAIL_URL }}

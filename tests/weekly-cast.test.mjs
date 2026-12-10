@@ -332,3 +332,141 @@ for (const oldDefaults of [false, true])
       }
     },
   );
+
+test("HTTP diagnostics stay gated and stop at robots denial or redirect", async (t) => {
+  const { probeCastHttp } = await import("../lib/weekly-cast/probe.ts");
+  const calls = [];
+  let response;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push(url);
+    assert.equal(options.redirect, "manual");
+    assert.equal(options.headers["User-Agent"], "TheatreNotesCast/1.0");
+    return response;
+  });
+  const previous = process.env.SHIKI_CAST_PROBE_APPROVED;
+  try {
+    delete process.env.SHIKI_CAST_PROBE_APPROVED;
+    await assert.rejects(probeCastHttp(target.url), /利用条件/);
+    assert.equal(calls.length, 0);
+    process.env.SHIKI_CAST_PROBE_APPROVED = "true";
+    await assert.rejects(probeCastHttp("https://example.org/cast/other"));
+    for (const status of [302, 403, 429]) {
+      response = new Response("blocked", {
+        status,
+        headers: { "Content-Type": "text/plain" },
+      });
+      const result = await probeCastHttp(target.url);
+      assert.equal(result.ok, false);
+      assert.deepEqual(result.replies, [
+        { stage: "robots", status, contentType: "text/plain" },
+      ]);
+    }
+    response = new Response("<html>応答エラー</html>", {
+      headers: { "Content-Type": "text/html" },
+    });
+    const wrongType = await probeCastHttp(target.url);
+    assert.equal(wrongType.stage, "robots");
+    assert.match(wrongType.message, /Content-Type/);
+    response = new Response("User-agent: TheatreNotesCast\nDisallow: /cast/\n");
+    const denied = await probeCastHttp(target.url);
+    assert.equal(denied.stage, "index");
+    assert.match(denied.message, /robots.txt/);
+    assert.deepEqual(calls, Array(5).fill("https://www.shiki.jp/robots.txt"));
+  } finally {
+    if (previous === undefined) delete process.env.SHIKI_CAST_PROBE_APPROVED;
+    else process.env.SHIKI_CAST_PROBE_APPROVED = previous;
+  }
+});
+
+test("offline captured HTML command checks coverage and compares independent expectations", async () => {
+  const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const dir = await mkdtemp(join(tmpdir(), "cast-html-"));
+  try {
+    const date = "2026-12-09";
+    const actualUrl = new URL("example-actual", target.url).href;
+    const files = {
+      "index.html": `<main><h2>週間予定キャスト</h2><a href="${target.url}">週間</a><h2>前日キャスト</h2><a href="${actualUrl}">前日</a></main>`,
+      "weekly.html": markup,
+      "actual.html": markup
+        .replace("対象週", "公演日")
+        .replace(sheet.periodRaw, "2026年12月9日"),
+    };
+    await Promise.all(
+      Object.entries(files).map(([name, content]) =>
+        writeFile(join(dir, name), content),
+      ),
+    );
+    const categoryCounts = {
+      主要キャスト: 1,
+      男性アンサンブル: 1,
+      女性アンサンブル: 1,
+      クワイヤ: 1,
+      特別出演: 1,
+    };
+    const weekly = {
+      ...target,
+      file: "weekly.html",
+      starts,
+      ends,
+      work: "検証用作品",
+      categoryCounts,
+      samples: [
+        {
+          category: "主要キャスト",
+          role: "役一",
+          actor: "甲",
+          raw: "7日(月)昼、9日夜",
+          slots: [
+            { date: starts, session: "昼" },
+            { date, session: "夜" },
+          ],
+        },
+      ],
+    };
+    const actual = {
+      ...weekly,
+      file: "actual.html",
+      url: actualUrl,
+      kind: "actual",
+      starts: date,
+      ends: date,
+      samples: [
+        {
+          category: "男性アンサンブル",
+          role: "1枠",
+          actor: "乙",
+          raw: "",
+          slots: [{ date, session: null }],
+        },
+      ],
+    };
+    const manifest = join(dir, "manifest.json");
+    const run = async (details, weeklyCount = 1) => {
+      await writeFile(
+        manifest,
+        JSON.stringify({ index: "index.html", weeklyCount, details }),
+      );
+      return spawnSync(
+        process.execPath,
+        ["scripts/weekly-cast-verify-html.mts", manifest],
+        { encoding: "utf8" },
+      );
+    };
+    const passed = await run([weekly, actual]);
+    assert.equal(passed.status, 0, passed.stderr);
+    assert.match(passed.stdout, /週間 1、前日 1/);
+    const mismatch = await run(
+      [{ ...weekly, categoryCounts: { 主要キャスト: 1 } }],
+      2,
+    );
+    assert.equal(mismatch.status, 1);
+    assert.match(mismatch.stderr, /週間一覧の公演数/);
+    assert.match(mismatch.stderr, /出演者区分別の配役数/);
+    assert.match(mismatch.stderr, /前日詳細の照合/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

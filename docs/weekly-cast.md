@@ -10,6 +10,8 @@
 
 [iPhone 相当幅の画面を見る](weekly-cast-images/iphone.png)
 
+接続元ごとの HTTP 試験と、ブラウザー保存 HTML による解析手順は [取得元の検証](weekly-cast-source-validation.md) を参照。
+
 ## 保存と照合
 
 | 新規テーブル | 保存内容 |
