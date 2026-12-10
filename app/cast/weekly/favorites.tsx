@@ -4,7 +4,8 @@ import {
   markFavoriteNotificationsRead,
   removeFavorite,
 } from "./actions";
-import { stamp } from "./view";
+import Link from "next/link";
+import { stamp, url } from "./view";
 import styles from "./weekly.module.css";
 
 type FavoriteRow = {
@@ -60,6 +61,7 @@ export async function Favorites({ db }: { db: SupabaseClient }) {
     <>
       <section className={styles.card}>
         <h2>お気に入り俳優</h2>
+        <p><Link href={url({ tab: "alerts", favorites: "1" })}>お気に入り俳優の変更通知 →</Link></p>
         <p>俳優名を登録すると、現在の週間キャストと配役変更・出演作品の移動を確認できます。</p>
         <form action={addFavorite} className={styles.bar}>
           <label>

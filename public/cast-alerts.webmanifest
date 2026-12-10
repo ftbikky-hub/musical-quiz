@@ -1,0 +1,12 @@
+{
+  "id": "/cast/weekly",
+  "name": "キャスト情報 | THEATRE NOTES",
+  "short_name": "キャスト情報",
+  "start_url": "/cast/weekly",
+  "scope": "/cast/",
+  "display": "standalone",
+  "lang": "ja",
+  "background_color": "#fffdf7",
+  "theme_color": "#304e43",
+  "icons": [{ "src": "/favicon.ico", "sizes": "any", "type": "image/x-icon" }]
+}

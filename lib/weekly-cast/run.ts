@@ -4,6 +4,7 @@ import { discover, INDEX, officialReader, parseCastPage } from "./source.ts";
 import { parseCapturedCastPage } from "./capture.ts";
 
 type CastImport = string | { html: string; url?: string };
+export type CastScope = "weekly" | "actual" | "both";
 
 const message = (e: unknown) =>
   e instanceof Error ? e.message : "取得処理に失敗しました";
@@ -11,6 +12,7 @@ export async function runCast(
   db: SupabaseClient,
   mode: "scheduled" | "manual" | "import",
   input?: CastImport,
+  scope: CastScope = "both",
 ) {
   const { data: id, error: beginError } = await db.rpc("wc_begin", {
     p_mode: mode,
@@ -21,7 +23,7 @@ export async function runCast(
   async function targetCount(n: number) {
     const { error } = await db
       .from("wc_runs")
-      .update({ target_count: n })
+      .update(mode === "import" ? { target_count: n } : { target_count: n, alert_scope: scope })
       .eq("id", id);
     if (error) throw new Error("取得対象件数を記録できません");
   }
@@ -48,7 +50,9 @@ export async function runCast(
       }
     } else {
       const read = await officialReader(),
-        targets = discover(await read(INDEX));
+        targets = scope === "actual"
+          ? [{ url: new URL("previous", INDEX).href, kind: "actual" as const }]
+          : discover(await read(INDEX)).filter((target) => scope === "both" || target.kind === scope);
       let plannedSheets = targets.length;
       await targetCount(plannedSheets);
       const today = tokyoDay();

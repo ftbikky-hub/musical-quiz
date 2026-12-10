@@ -6,8 +6,14 @@ on:
         description: '既存データの解析訂正を反映する'
         required: false
         default: 'false'
+      scope:
+        description: '取得対象'
+        type: choice
+        options: [both, weekly, actual]
+        default: both
   schedule:
-    - cron: '0 3 * * *' # 12:00 JST
+    - cron: '0 1,5-23/2 * * *' # JST偶数時。12時は下の実行で両方を取得
+    - cron: '0 3 * * *' # 12:00 JST、週間と前日
 permissions:
   contents: read
 concurrency:
@@ -34,6 +40,7 @@ jobs:
       - run: node scripts/weekly-cast.mts
         if: inputs.repair != 'true'
         env:
+          SHIKI_CAST_SCOPE: ${{ github.event_name == 'workflow_dispatch' && inputs.scope || (github.event.schedule == '0 3 * * *' && 'both' || 'weekly') }}
           SHIKI_CAST_SOURCE_REVIEWED: ${{ vars.SHIKI_CAST_SOURCE_REVIEWED }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

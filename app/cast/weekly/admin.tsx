@@ -52,7 +52,7 @@ export async function Admin({
           最終取得 {stamp(last.data[0]?.started_at)} ／ 最終正常取得{" "}
           {stamp(ok.data[0]?.finished_at)}
         </p>
-        <p>毎日 12:00 に実行（日本時間）</p>
+        <p>週間予定は2時間ごと、前日実績は毎日12:00に取得（日本時間）</p>
         <p>自動取得　{reviewed && config.data.enabled ? "有効" : "無効"}</p>
         {!reviewed && (
           <p>

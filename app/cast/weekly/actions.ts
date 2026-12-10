@@ -1,11 +1,12 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { authClient, ownerDatabase, setSession } from "@/lib/weekly-cast/owner";
+import { authClient, ownerDatabase, readDatabase, recoveryClient, recoveryOwner, recoveryUrl, saveRecoveryToken, setSession } from "@/lib/weekly-cast/owner";
 import { runCast } from "@/lib/weekly-cast/run";
 
 const home = "/cast/weekly";
 const admin = home + "?tab=admin";
+const alerts = home + "?tab=alerts";
 function reportTo(path: string, message: string): never {
   redirect(path + (path.includes("?") ? "&" : "?") + "message=" + encodeURIComponent(message));
 }
@@ -13,7 +14,15 @@ function report(message: string): never {
   reportTo(admin, message);
 }
 export async function signIn(form: FormData) {
-  if (!process.env.SHIKI_CAST_OWNER_ID) redirect(home + "?login=setup");
+  const tab = String(form.get("tab") ?? "");
+  const target = new URLSearchParams();
+  if (["alerts", "admin", "favorites"].includes(tab)) target.set("tab", tab);
+  const notice = String(form.get("notice") ?? "");
+  if (tab === "alerts" && /^[a-f0-9-]{36}$/i.test(notice)) target.set("notice", notice);
+  if (tab === "alerts" && form.get("settings") === "1") target.set("settings", "1");
+  const destination = home + (target.size ? "?" + target : "");
+  const failed = (status: string) => redirect(destination + (target.size ? "&" : "?") + "login=" + status);
+  if (!process.env.SHIKI_CAST_OWNER_ID) return failed("setup");
   const { data, error } = await authClient().auth.signInWithPassword({
     email: String(form.get("email")),
     password: String(form.get("password")),
@@ -23,13 +32,53 @@ export async function signIn(form: FormData) {
     data.user?.id !== process.env.SHIKI_CAST_OWNER_ID ||
     !data.session
   )
-    redirect(home + "?login=failed");
+    return failed("failed");
   await setSession(data.session.access_token, data.session.expires_in);
-  redirect(home);
+  redirect(destination);
+}
+
+export async function markCastAlert(form: FormData) {
+  const db = await requireOwner();
+  const notice = String(form.get("notice") ?? "");
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(notice))
+    redirect(home + "?tab=alerts");
+  const read = form.get("read") === "yes";
+  let update = db.from("wc_alerts").update({ read_at: read ? new Date().toISOString() : null }).eq("id", notice);
+  if (read) update = update.is("read_at", null);
+  const { error } = await update;
+  const path = home + "?tab=alerts&notice=" + notice;
+  if (error) reportTo(path, "確認状態を保存できませんでした");
+  redirect(path);
 }
 export async function signOut() {
   await setSession("", 0);
   redirect(home);
+}
+
+export async function requestOwnerRecovery(form: FormData) {
+  const email = String(form.get("email") ?? "").trim().toLowerCase();
+  const db = readDatabase();
+  const owner = process.env.SHIKI_CAST_OWNER_ID;
+  if (!db || !owner) redirect(alerts + "&recovery=error");
+  const { data, error } = await db.auth.admin.getUserById(owner);
+  if (error) redirect(alerts + "&recovery=error");
+  if (email && data.user?.email?.toLowerCase() === email) {
+    const sent = await (await recoveryClient()).auth.resetPasswordForEmail(email, { redirectTo: recoveryUrl });
+    if (sent.error) redirect(alerts + "&recovery=error");
+  }
+  redirect(alerts + "&recovery=sent");
+}
+
+export async function setOwnerPassword(form: FormData) {
+  const recovery = await recoveryOwner();
+  if (!recovery) redirect(alerts + "&recovery=expired");
+  const password = String(form.get("password") ?? "");
+  if (password.length < 12 || Buffer.byteLength(password, "utf8") > 72)
+    redirect(alerts + "&recovery=password-invalid");
+  const { error } = await recovery.db.auth.admin.updateUserById(recovery.id, { password });
+  if (error) redirect(alerts + "&recovery=password-error");
+  await saveRecoveryToken("");
+  redirect(alerts + "&recovery=done");
 }
 async function requireOwner() {
   const db = await ownerDatabase();

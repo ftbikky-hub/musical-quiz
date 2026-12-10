@@ -90,6 +90,13 @@
   opacity: 0.55;
   cursor: default;
 }
+.postDraft {
+  width: 100%;
+  padding: 0.65rem;
+  background: white;
+  border: 1px solid #a5ad99;
+  border-radius: 4px;
+}
 .bar {
   margin: 0.8rem 0;
   align-items: end;
