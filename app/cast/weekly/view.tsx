@@ -21,18 +21,28 @@ export const kindLabel = (k: string) =>
 export const castText = (rows: Entry[]) =>
   rows.map((x) => x.actor + (x.raw ? " " + x.raw : "")).join("、") || "なし";
 export function CastList({ entries }: { entries: Entry[] }) {
+  const groups = new Map<string, Entry[]>();
+  for (const entry of entries) {
+    const key = `${entry.category}\u0000${entry.role}`;
+    groups.set(key, [...(groups.get(key) ?? []), entry]);
+  }
   return (
     <dl className={styles.cast}>
-      {entries.map((e, i) => (
+      {[...groups.values()].map((members, i) => (
         <div key={i}>
-          <dt>{e.role || e.category}</dt>
+          <dt>{members[0].role || members[0].category}</dt>
           <dd>
-            <Link href={url({ tab: "search", actor: e.actor })}>{e.actor}</Link>
-            <small>
-              {e.raw
-                ? e.raw + (e.slots.length ? "" : "（日程未確認）")
-                : "日程の個別指定なし"}
-            </small>
+            {members.map((e, index) => (
+              <span key={e.actor + index}>
+                {index > 0 && "、"}
+                <Link href={url({ tab: "search", actor: e.actor })}>{e.actor}</Link>
+                <small>
+                  {e.raw
+                    ? e.raw + (e.slots.length ? "" : "（日程未確認）")
+                    : "日程の個別指定なし"}
+                </small>
+              </span>
+            ))}
           </dd>
         </div>
       ))}
@@ -40,11 +50,7 @@ export function CastList({ entries }: { entries: Entry[] }) {
   );
 }
 function Groups({ entries, fold }: { entries: Entry[]; fold: boolean }) {
-  const rank = (group: string) =>
-    group === "主要キャスト" ? 0 : /アンサンブル|クワイヤ/.test(group) ? 2 : 1;
-  const groups = [...new Set(entries.map((e) => e.category))].sort(
-    (a, b) => rank(a) - rank(b),
-  );
+  const groups = [...new Set(entries.map((e) => e.category))];
   return (
     <>
       {groups.map((group) => {

@@ -125,6 +125,7 @@ function entriesFromBox($: CheerioAPI, box: ReturnType<CheerioAPI>) {
   };
   const entries = [];
   const parseRoleTable = (table: ReturnType<CheerioAPI>) => {
+    let currentRole = "";
     for (const row of table.children("tbody").children("tr")) {
       const cells = $(row).children();
       // The source uses an extra opening <tr> where a closing tag belongs.
@@ -139,8 +140,10 @@ function entriesFromBox($: CheerioAPI, box: ReturnType<CheerioAPI>) {
         throw new Error("役と出演者の行構造が未対応です");
       const names = lines(cells.eq(1));
       if (!names.length) throw new Error("配役に空欄があります");
+      const role = cells.eq(0).text().trim();
+      if (role) currentRole = role;
       for (const name of names)
-        entries.push(entry(name, "主要キャスト", cells.eq(0).text().trim()));
+        entries.push(entry(name, "主要キャスト", currentRole));
     }
   };
   for (const row of rows) {
