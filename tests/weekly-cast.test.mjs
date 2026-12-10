@@ -73,6 +73,10 @@ const markup = `<div id="mainArea"><h1 class="mainTitle">週間予定キャス�
   <div class="titleBox020"><div class="articletit">今週のキャスト情報</div><span class="date">（2026/12/09 更新）</span></div>
   ${box("甲　（7日（月）昼，9日（夜））<br>己（10日～13日）<br>")}
 </div></div>`;
+const multipleTableMarkup = markup.replace(
+  "</table></div>",
+  '<tr><td colspan="2"><table class="inTable"><tr><td class="top">子役</td><td>己</td></tr></table></td></tr></table></div>',
+);
 const previousMarkup = `<div id="mainArea"><h1 class="mainTitle">前日キャスト</h1>
   <div class="titleBox"><h2 class="articletit">2026年12月09日の出演者</h2><span class="date">2026-12-10</span></div>
   <div class="opusLink"><a name="top"></a><a href="#1234_1111_00">検証用作品</a><a href="#2345_1111_00">作品二</a></div>
@@ -116,6 +120,11 @@ test("official-shaped details preserve nested theater labels, named cast, origin
   assert.deepEqual(
     weekly.entries.find((e) => e.actor === "己").slots.map((slot) => slot.date),
     ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"],
+  );
+  const [multipleTable] = parseCastPage(multipleTableMarkup, target);
+  assert.equal(
+    multipleTable.entries.find((e) => e.role === "子役").actor,
+    "己",
   );
   const actual = parseCastPage(previousMarkup, previousTarget);
   assert.deepEqual(
