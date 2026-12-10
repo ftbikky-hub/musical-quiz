@@ -1,6 +1,11 @@
 name: Private weekly cast
 on:
   workflow_dispatch:
+    inputs:
+      repair:
+        description: '既存データの解析訂正を反映する'
+        required: false
+        default: 'false'
   schedule:
     - cron: '0 3 * * *' # 12:00 JST
 permissions:
@@ -20,7 +25,14 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --omit=dev --no-audit --no-fund
+      - run: node scripts/weekly-cast-repair.mts
+        if: inputs.repair == 'true'
+        env:
+          SHIKI_CAST_SOURCE_REVIEWED: ${{ vars.SHIKI_CAST_SOURCE_REVIEWED }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       - run: node scripts/weekly-cast.mts
+        if: inputs.repair != 'true'
         env:
           SHIKI_CAST_SOURCE_REVIEWED: ${{ vars.SHIKI_CAST_SOURCE_REVIEWED }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}

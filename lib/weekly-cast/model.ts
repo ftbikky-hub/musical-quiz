@@ -175,13 +175,6 @@ export function normalizeSheet(input: unknown): CastSheet {
           : parseSlots(raw, starts, ends),
     };
   });
-  entries.sort((a, b) =>
-    JSON.stringify(a) < JSON.stringify(b)
-      ? -1
-      : JSON.stringify(a) > JSON.stringify(b)
-        ? 1
-        : 0,
-  );
   if (new Set(entries.map((e) => JSON.stringify(e))).size !== entries.length)
     throw new Error(
       "同じ配役行が複数あります。枠番号がある場合は役名に含めてください",

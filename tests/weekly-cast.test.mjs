@@ -121,6 +121,12 @@ test("official-shaped details preserve nested theater labels, named cast, origin
     weekly.entries.find((e) => e.actor === "己").slots.map((slot) => slot.date),
     ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"],
   );
+  const continuationMarkup = markup.replace(
+    '<table class="inTable"><tr><td class="top">役一</td><td>甲　（7日（月）昼，9日（夜））<br>己（10日～13日）<br></td></tr>',
+    '<table class="inTable"><tr><td class="top">役一</td><td>甲</td></tr><tr><td class="top"></td><td>己</td></tr>',
+  );
+  const [continuation] = parseCastPage(continuationMarkup, target);
+  assert.equal(continuation.entries.find((e) => e.actor === "己").role, "役一");
   const [multipleTable] = parseCastPage(multipleTableMarkup, target);
   assert.equal(
     multipleTable.entries.find((e) => e.role === "子役").actor,
@@ -132,7 +138,7 @@ test("official-shaped details preserve nested theater labels, named cast, origin
     ["検証用作品", "作品二"],
   );
   assert.equal(actual[1].theater, "");
-  assert.equal(actual[0].entries.find((e) => e.actor === "庚").role, "");
+  assert.equal(actual[0].entries.find((e) => e.actor === "庚").role, "役一");
   assert.deepEqual(actual[0].entries.find((e) => e.actor === "乙").slots, [
     { date: "2026-12-09", session: null },
   ]);
@@ -179,6 +185,11 @@ test("dates: do not infer unspecified dates or sessions, unknown tokens, contrad
   assert.equal(
     normalizeSheet(sheet).entries.find((x) => x.actor === "丁").raw,
     "配役未定",
+  );
+  const ordered = normalizeSheet({ ...sheet, entries: [...sheet.entries].reverse() });
+  assert.deepEqual(
+    ordered.entries.map((entry) => entry.actor),
+    [...sheet.entries].reverse().map((entry) => entry.actor),
   );
   assert.throws(() =>
     normalizeSheet({
@@ -247,6 +258,20 @@ const favoriteMigration = await readFile(
   ),
   "utf8",
 );
+const repairMigration = await readFile(
+  new URL(
+    "../supabase/migrations/20261210110000_weekly_cast_repair.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
+const orderMigration = await readFile(
+  new URL(
+    "../supabase/migrations/20261210112000_weekly_cast_order_insensitive.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
 for (const oldDefaults of [false, true])
   test(
     "transactional snapshots, history, permissions, filters and independent periods with old grants " +
@@ -263,12 +288,14 @@ for (const oldDefaults of [false, true])
           );
         await db.exec(migration);
         await db.exec(favoriteMigration);
+        await db.exec(repairMigration);
+        await db.exec(orderMigration);
         const access = {
           wc_runs: ["SELECT", "INSERT", "UPDATE"],
           wc_settings: ["SELECT", "UPDATE"],
           wc_productions: ["SELECT", "INSERT"],
           wc_periods: ["SELECT", "INSERT"],
-          wc_versions: ["SELECT", "INSERT"],
+          wc_versions: ["SELECT", "INSERT", "UPDATE"],
           wc_changes: ["SELECT", "INSERT"],
           wc_observations: ["SELECT", "INSERT"],
           wc_favorites: ["SELECT", "INSERT", "DELETE"],
