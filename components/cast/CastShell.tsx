@@ -7,16 +7,19 @@ import type {
   CastRole,
   CastPerformer,
   CastPerformanceWithRelations,
+  WeeklyCastHistoryRow,
 } from "@/lib/supabase/types";
 import SearchPinTab from "./SearchPinTab";
 import CoAppearanceRankingTab from "./CoAppearanceRankingTab";
 import TheaterBreakdownTab from "./TheaterBreakdownTab";
 import CoAppearanceCheckTab from "./CoAppearanceCheckTab";
+import AutoCastHistoryTab from "./AutoCastHistoryTab";
 
-type TabKey = "search" | "ranking" | "theater" | "check";
+type TabKey = "search" | "auto" | "ranking" | "theater" | "check";
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: "search", label: "検索・役ピン留め" },
+  { key: "auto", label: "自動取得キャスト" },
   { key: "ranking", label: "共演ランキング" },
   { key: "theater", label: "劇場ごとの登板数" },
   { key: "check", label: "共演チェック" },
@@ -28,12 +31,14 @@ export default function CastShell({
   roles,
   performers,
   performances,
+  autoHistory,
 }: {
   works: Work[];
   theaters: Theater[];
   roles: CastRole[];
   performers: CastPerformer[];
   performances: CastPerformanceWithRelations[];
+  autoHistory: WeeklyCastHistoryRow[];
 }) {
   const [tab, setTab] = useState<TabKey>("search");
 
@@ -64,6 +69,9 @@ export default function CastShell({
           roles={roles}
           performances={performances}
         />
+      )}
+      {tab === "auto" && (
+        <AutoCastHistoryTab rows={autoHistory} performers={performers} />
       )}
       {tab === "ranking" && (
         <CoAppearanceRankingTab performers={performers} />
