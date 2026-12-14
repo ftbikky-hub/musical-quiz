@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import vm from "node:vm";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
@@ -131,24 +132,19 @@ test("official weekly role marked 未定 is kept without inventing a performer",
   assert.throws(() => normalizeSheet({ ...weekly, entries: [{ ...pending, role: "" }] }));
 });
 
-test("backup invocations skip handled slots and catch a missed noon run later that day", async () => {
-  const at = (time) => new Date("2026-12-14T" + time + ":00Z");
-  const rows = [];
-  const db = { from: () => ({
-    select: () => ({ eq: () => ({ gte: async (_, start) => ({
-      data: rows.filter((r) => r.started_at >= start),
-    }) }) }),
-  }) };
-  assert.equal(scheduleWindow(at("00:57")).weeklyStart.toISOString(), "2026-12-13T23:00:00.000Z");
-  assert.equal(await dueCastScope(db, at("02:57")), "weekly");
-  assert.equal(await dueCastScope(db, at("03:17")), "both");
-  rows.push({ started_at: at("03:19").toISOString(), alert_scope: "weekly" });
-  assert.equal(await dueCastScope(db, at("03:47")), "actual");
-  rows.push({ started_at: at("03:48").toISOString(), alert_scope: "actual" });
-  assert.equal(await dueCastScope(db, at("04:10")), null);
-  assert.equal(await dueCastScope(db, at("05:17")), "weekly");
-  rows.length = 0;
-  assert.equal(await dueCastScope(db, at("05:17")), "both");
+test("backup slots follow the actual start in JST and catch a missed noon job", async () => {
+  const at = time => new Date("2026-12-14T"+time+":00Z");
+  const db = castReliabilityDb();
+  assert.equal(scheduleWindow(at("00:57")).weeklyStart.toISOString(),"2026-12-13T23:00:00.000Z");
+  assert.equal(await dueCastScope(db,at("02:57")),"weekly");
+  assert.equal(await dueCastScope(db,at("03:17")),"both");
+  db.rows.push(castRun("weekly","03:19",{alert_scope:"weekly"}));
+  assert.equal(await dueCastScope(db,at("03:47")),"actual");
+  db.rows.push(castRun("actual","03:48",{alert_scope:"actual"}));
+  db.observations.push(castCoverage("actual","2026-12-13"));
+  assert.equal(await dueCastScope(db,at("04:10")),null);
+  assert.equal(await dueCastScope(db,at("05:17")),"weekly");
+  assert.equal(await dueCastScope(castReliabilityDb(),at("05:17")),"both");
 });
 
 test("isolated upstream error preserves other shows and logs partial failure", async (t) => {
@@ -833,4 +829,210 @@ test("offline captured HTML command checks coverage and compares independent exp
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+const { assessCastHealth, loadCastHealth, castMonitorResponse, castMonitorAuthorized } = await import("../lib/weekly-cast/health.ts");
+const { classifyCastFailure } = await import("../lib/weekly-cast/reliability.ts");
+function castRun(id,time,extra={}) {
+  return { id,mode:"scheduled",started_at:"2026-12-14T"+time+":00.000Z",
+    finished_at:"2026-12-14T"+time+":30.000Z",target_count:1,success_count:1,
+    failed_count:0,error:null,alert_scope:"both",...extra };
+}
+function castCoverage(run_id,starts) {
+  return { id:run_id+starts,run_id,version_id:"version",error:null,
+    observed_at:"2026-12-14T03:30:00.000Z",wc_periods:{kind:"actual",starts} };
+}
+function castReliabilityDb(rows=[],observations=[]) {
+  const config={singleton:true,enabled:true}, calls=[],updates=[];
+  const value=(row,path)=>path.split(".").reduce((v,key)=>v?.[key],row);
+  const db={rows,observations,config,calls,updates,failTable:null,
+    async rpc(name,args) {
+      calls.push({rpc:name,args});
+      if(name==="wc_begin") return {data:args.p_mode==="scheduled"&&!config.enabled?null:"test-run",error:null};
+      return {data:null,error:null};
+    },
+    from(table) {
+      calls.push({table});
+      let filters=[],orders=[],first=null,last=null,limit=null,patch=null;
+      const get=()=> {
+        let data=table==="wc_settings"?[config]:table==="wc_run_summary"||table==="wc_runs"?rows:observations;
+        data=data.filter(row=>filters.every(f=>f(row)));
+        if(patch) { updates.push({table,patch}); data.forEach(row=>Object.assign(row,patch)); }
+        data=[...data].sort((a,b)=>{
+          for(const [key,asc] of orders) {const c=String(value(a,key)??"").localeCompare(String(value(b,key)??""));if(c)return asc?c:-c;}return 0;
+        });
+        if(first!==null)data=data.slice(first,last+1);
+        if(limit!==null)data=data.slice(0,limit);
+        return db.failTable===table?{data:null,error:{message:"DB unavailable"}}:{data,error:null};
+      };
+      const q={
+        select:()=>q,update:v=>{patch=v;return q},insert:async v=>{calls.push({insert:table,value:v});return {error:null}},
+        eq:(k,v)=>{filters.push(r=>value(r,k)===v);return q},
+        in:(k,v)=>{filters.push(r=>v.includes(value(r,k)));return q},
+        gte:(k,v)=>{filters.push(r=>value(r,k)>=v);return q},
+        lte:(k,v)=>{filters.push(r=>value(r,k)<=v);return q},
+        gt:(k,v)=>{filters.push(r=>value(r,k)>v);return q},
+        lt:(k,v)=>{filters.push(r=>value(r,k)<v);return q},
+        is:(k,v)=>{filters.push(r=>(value(r,k)??null)===v);return q},
+        not:(k,op,v)=>{assert.equal(op,"is");filters.push(r=>(value(r,k)??null)!==v);return q},
+        or:()=>{filters.push(r=>[null,"weekly","both"].includes(r.alert_scope));return q},
+        order:(k,opt={})=>{orders.push([k,opt.ascending!==false]);return q},
+        limit:n=>{limit=n;return q},
+        range:(a,b)=>{calls.push({table,range:[a,b]});first=a;last=b;return q},
+        single:async()=>{const r=get();return {...r,data:r.data?.[0]??null}},
+        maybeSingle:async()=>{const r=get();return {...r,data:r.data?.[0]??null}},
+        then:(yes,no)=>Promise.resolve(get()).then(yes,no)
+      };return q;
+    }
+  };return db;
+}
+
+test("temporary and partial failures leave backup attempts available, with bounds and in-flight exclusion",async()=>{
+  const at=time=>new Date("2026-12-14T"+time+":00Z");
+  const bad=castRun("failed","03:17",{error:"公式サイト HTTP 502",success_count:0,failed_count:1});
+  const db=castReliabilityDb([bad]);
+  assert.equal(await dueCastScope(db,at("03:47")),"both");
+  assert.equal(await dueCastScope(db,at("03:20")),null);
+  bad.finished_at=null;assert.equal(await dueCastScope(db,at("03:30")),null);
+  assert.equal(await dueCastScope(db,at("03:47")),"both");
+  bad.finished_at="2026-12-14T03:18:00Z";
+  db.rows.push(castRun("partial","03:47",{error:"一部の公演を取得できませんでした",target_count:2,success_count:1,failed_count:1}));
+  assert.equal(await dueCastScope(db,at("04:17")),null);
+  assert.equal(await dueCastScope(db,at("05:47")),"both");
+  db.failTable="wc_run_summary";await assert.rejects(dueCastScope(db,at("05:47")),/実行枠/);
+});
+test("yesterday retries continue later on the same day; stale published dates never satisfy coverage",async()=>{
+  const at=time=>new Date("2026-12-14T"+time+":00Z");
+  const db=castReliabilityDb([castRun("first","03:17")],[castCoverage("first","2026-12-12")]);
+  assert.equal(await dueCastScope(db,at("03:47")),"actual");
+  db.rows.push(castRun("second","03:47",{alert_scope:"actual",error:"timeout",success_count:0}));
+  assert.equal(await dueCastScope(db,at("04:17")),null);
+  assert.equal(await dueCastScope(db,at("05:47")),"both");
+  db.rows.push(castRun("fixed","05:47"));
+  db.observations.push(castCoverage("fixed","2026-12-13"));
+  assert.equal(await dueCastScope(db,at("06:17")),null);
+  assert.equal(await dueCastScope(db,at("07:17")),"weekly");
+  const exhausted=castReliabilityDb(Array.from({length:8},(_,i)=>castRun("bad"+i,"03:"+String(i+10).padStart(2,"0"),{error:"timeout"})));
+  assert.equal(await dueCastScope(exhausted,at("14:47")),"weekly");
+  assert.equal(await dueCastScope(castReliabilityDb(),at("14:47")),"both");
+});
+test("access denial and rate limits cannot use a backup slot; disabled settings fail closed",async()=>{
+  for(const reason of ["公式サイト HTTP 401","公式サイト HTTP 403","公式サイト HTTP 429","公式サイト HTTP 302","robots.txt の取得条件を満たしていません"]) {
+    assert.equal(classifyCastFailure(reason),"stop");
+    const db=castReliabilityDb([castRun("blocked","03:17",{error:reason})]);
+    assert.equal(await dueCastScope(db,new Date("2026-12-14T03:47:00Z")),null);
+    db.config.enabled=false;assert.equal(await dueCastScope(db,new Date("2026-12-14T05:47:00Z")),null);
+  }
+});
+test("robots HTTP 401/403/429 or redirect persist a stop without retries",async t=>{
+  const previous=process.env.SHIKI_CAST_SOURCE_REVIEWED;process.env.SHIKI_CAST_SOURCE_REVIEWED="true";
+  t.after(()=>{if(previous===undefined)delete process.env.SHIKI_CAST_SOURCE_REVIEWED;else process.env.SHIKI_CAST_SOURCE_REVIEWED=previous;});
+  let status=403;const requests=[];
+  t.mock.method(globalThis,"fetch",async url=>{requests.push(url);return new Response("blocked",{status,headers:{"Retry-After":"86400"}})});
+  for(status of [401,403,429,302]) {
+    const db=castReliabilityDb();requests.length=0;
+    await assert.rejects(runCast(db,"scheduled",undefined,"both"),new RegExp("HTTP "+status));
+    assert.equal(db.config.enabled,false);
+    assert.equal(requests.length,1);assert.match(requests[0],/robots.txt$/);
+    await runCast(db,"scheduled",undefined,"both");assert.equal(requests.length,1);
+  }
+});
+test("timeout remains a failed run instead of disabling or clearing saved casts",async t=>{
+  const previous=process.env.SHIKI_CAST_SOURCE_REVIEWED;process.env.SHIKI_CAST_SOURCE_REVIEWED="true";
+  t.after(()=>{if(previous===undefined)delete process.env.SHIKI_CAST_SOURCE_REVIEWED;else process.env.SHIKI_CAST_SOURCE_REVIEWED=previous;});
+  const db=castReliabilityDb([castRun("test-run","03:17")]);
+  t.mock.method(globalThis,"fetch",async()=>{throw new TypeError("fetch failed")});
+  await assert.rejects(runCast(db,"scheduled",undefined,"actual"),/fetch failed/);
+  assert.equal(db.config.enabled,true);
+  assert.equal(classifyCastFailure(db.rows[0].error),"temporary");
+  assert(!db.calls.some(x=>x.rpc==="wc_record"));
+});
+
+test("three-hour boundary is exact, and partial/import success cannot hide stale collection",()=>{
+  const success=castRun("ok","01:59",{finished_at:"2026-12-14T02:00:00Z"});
+  const actual=castRun("actual","03:17",{alert_scope:"actual"});
+  const input={enabled:true,runs:[success,actual],observations:[castCoverage("actual","2026-12-13")],lastWeeklySuccess:success,lastScheduled:actual};
+  assert.equal(assessCastHealth(input,new Date("2026-12-14T04:59:59.999Z")).issues.length,0);
+  const issues=assessCastHealth(input,new Date("2026-12-14T05:00:00Z")).issues;
+  assert.deepEqual(issues.map(i=>i.key),["weekly-stale"]);
+  input.runs.push(castRun("partial","04:58",{error:"partial",success_count:1,target_count:2}));
+  input.runs.push(castRun("import","04:59",{mode:"import"}));
+  assert(assessCastHealth(input,new Date("2026-12-14T05:00:00Z")).issues.some(i=>i.key==="weekly-stale"));
+});
+test("external health assessment detects stopped Actions, missing or incomplete actual days, and deliberate pauses",()=>{
+  const good=castRun("good","01:00"),partial=castRun("partial","03:17",{error:"partial",target_count:2,success_count:1});
+  const input={enabled:true,runs:[good,partial],
+    observations:[castCoverage("good","2026-12-10"),castCoverage("good","2026-12-12"),castCoverage("partial","2026-12-13")],
+    lastWeeklySuccess:good,lastScheduled:good};
+  const result=assessCastHealth(input,new Date("2026-12-14T05:00:00Z"));
+  assert(result.issues.some(i=>i.key==="runner-stale"));
+  assert.deepEqual(result.missingActualDays,["2026-12-11","2026-12-13"]);
+  assert.match(result.issues.find(i=>i.key==="actual-missing:2026-12-13").message,/休演を断定しません/);
+  const early=assessCastHealth(input,new Date("2026-12-14T04:29:59Z"));
+  assert(!early.issues.some(i=>i.key==="actual-missing:2026-12-13"));
+  input.enabled=false;assert.equal(assessCastHealth(input,new Date("2026-12-14T05:00:00Z")).issues.length,0);
+  input.runs.push(castRun("blocked","04:00",{error:"公式サイト HTTP 429"}));
+  assert.deepEqual(assessCastHealth(input,new Date("2026-12-14T05:00:00Z")).issues.map(i=>i.key),["source-blocked"]);
+});
+test("health query paginates repeated observations and reports DB failure rather than healthy",async()=>{
+  const good=castRun("ok","03:17");
+  const observations=Array.from({length:1001},(_,i)=>({...castCoverage("ok",i===1000?"2026-12-13":"2026-12-12"),id:String(i)}));
+  const db=castReliabilityDb([good],observations);
+  const result=await loadCastHealth(db,new Date("2026-12-14T05:00:00Z"));
+  assert.equal(result.issues.length,0);
+  assert(db.calls.some(c=>c.table==="wc_observations"&&c.range?.[0]===1000));
+  db.failTable="wc_observations";await assert.rejects(loadCastHealth(db),/監視/);
+});
+test("health endpoint is secret-only, read-only, uncached, and does not leak failures",async()=>{
+  const token="a".repeat(64),good=castRun("ok","03:17");
+  const request=value=>new Request("https://musical-quiz-delta.vercel.app/cast/weekly/health",{headers:value?{Authorization:"Bearer "+value}:{}});
+  const db=castReliabilityDb([good],[castCoverage("ok","2026-12-13")]);
+  for(const supplied of [undefined,"bad","a".repeat(65)]) {
+    const response=await castMonitorResponse(request(supplied),db,token);
+    assert.equal(response.status,401);assert.equal(db.calls.length,0);
+  }
+  assert.equal(castMonitorAuthorized(request(token),""),false);
+  const response=await castMonitorResponse(request(token),db,token);
+  assert.equal(response.status,200);assert.match(response.headers.get("cache-control"),/no-store/);
+  assert.equal(db.updates.length,0);assert(!db.calls.some(c=>c.rpc||c.insert));
+  assert.equal((await castMonitorResponse(request(token),null,token)).status,503);
+  db.failTable="wc_settings";
+  assert.equal((await castMonitorResponse(request(token),db,token)).status,503);
+});
+
+function monitorHarness(code) {
+  const properties=new Map([["CAST_MONITOR_SECRET","s".repeat(64)]]),sent=[],triggers=[];
+  const state={http:200,issues:[],quota:10,failMail:false,requests:[],now:Date.parse("2026-12-14T05:00:00Z")};
+  class FrozenDate extends Date { constructor(...args){super(...(args.length?args:[state.now]));}static now(){return state.now;} }
+  const context={Date:FrozenDate,console,
+    PropertiesService:{getUserProperties:()=>({getProperty:k=>properties.get(k)||null,setProperty:(k,v)=>properties.set(k,v)}),getScriptProperties:()=>({getProperty:k=>properties.get(k)||null})},
+    Session:{getEffectiveUser:()=>({getEmail:()=>"owner@example.test"})},
+    LockService:{getUserLock:()=>({tryLock:()=>true,releaseLock:()=>{}})},
+    UrlFetchApp:{fetch:(url,options)=>{state.requests.push({url,options});return {getResponseCode:()=>state.http,getContentText:()=>JSON.stringify({version:1,checkedAt:new Date(state.now).toISOString(),issues:state.issues})}}},
+    MailApp:{getRemainingDailyQuota:()=>state.quota,sendEmail:mail=>{if(state.failMail)throw Error("mail failed");sent.push(mail)}},
+    ScriptApp:{getProjectTriggers:()=>[...triggers],deleteTrigger:t=>triggers.splice(triggers.indexOf(t),1),
+      newTrigger:handler=>({timeBased:()=>({everyMinutes:n=>({create:()=>{assert.equal(n,15);const id=String(triggers.length+1);const t={getHandlerFunction:()=>handler,getUniqueId:()=>id};triggers.push(t);return t}})})})}
+  };vm.createContext(context);vm.runInContext(code,context);return {context,state,properties,sent,triggers};
+}
+test("independent monitor sends once per incident, retains state across outages, and re-alerts after recovery",async()=>{
+  const h=monitorHarness(await readFile(new URL("../public/downloads/weekly-cast-monitor.gs",import.meta.url),"utf8"));
+  h.state.issues=[{key:"weekly-stale",message:"最終成功から3時間以上"}];
+  h.context.checkCastAcquisition();h.context.checkCastAcquisition();assert.equal(h.sent.length,1);
+  h.state.http=503;h.context.checkCastAcquisition();h.context.checkCastAcquisition();assert.equal(h.sent.length,2);
+  h.state.http=200;h.context.checkCastAcquisition();assert.equal(h.sent.length,2);
+  h.state.issues=[];h.context.checkCastAcquisition();
+  h.state.issues=[{key:"weekly-stale",message:"最終成功から3時間以上"}];h.context.checkCastAcquisition();assert.equal(h.sent.length,3);
+  assert(h.state.requests.every(r=>r.url==="https://musical-quiz-delta.vercel.app/cast/weekly/health"));
+  assert(h.sent.every(m=>m.to==="owner@example.test"&&!m.body.includes("s".repeat(64))));
+});
+test("independent monitor retries unsent alerts, setup is idempotent, and other triggers survive",async()=>{
+  const h=monitorHarness(await readFile(new URL("../public/downloads/weekly-cast-monitor.gs",import.meta.url),"utf8"));
+  const other={getHandlerFunction:()=>"syncPersonalCalendar",getUniqueId:()=>"other"};h.triggers.push(other);
+  h.context.setupCastAcquisitionMonitor();h.context.setupCastAcquisitionMonitor();assert.equal(h.triggers.length,2);
+  h.state.issues=[{key:"actual-missing:2026-12-13",message:"前日実績を未確認"}];
+  h.state.quota=0;assert.throws(()=>h.context.checkCastAcquisition(),/送信枠/);assert(!h.properties.has("CAST_MONITOR_NOTIFIED"));
+  h.state.quota=1;h.state.failMail=true;assert.throws(()=>h.context.checkCastAcquisition(),/mail failed/);assert(!h.properties.has("CAST_MONITOR_NOTIFIED"));
+  h.state.failMail=false;h.context.checkCastAcquisition();assert.equal(h.sent.length,1);
+  h.context.stopCastAcquisitionMonitor();assert.deepEqual(h.triggers,[other]);
+  h.state.http=401;assert.throws(()=>h.context.setupCastAcquisitionMonitor(),/401/);assert.deepEqual(h.triggers,[other]);
 });

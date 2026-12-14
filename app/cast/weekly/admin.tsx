@@ -52,7 +52,7 @@ export async function Admin({
           <br />
           最終全件成功 {stamp(ok.data[0]?.finished_at)}（日本時間）
         </p>
-        <p>週間予定は偶数時17分、前日実績は12時以降の初回に取得（日本時間）。未実行の枠は30分ごとに確認します。</p>
+        <p>週間予定は偶数時17分、前日実績は12時以降の初回に取得（日本時間）。未実行・失敗の枠は30分ごとに確認します。週間の取得は1枠2回まで。前日実績は未保存の場合、最初の予備起動、その後は2時間以上空けて同日中に再確認します。</p>
         <p>自動取得　{reviewed && config.data.enabled ? "有効" : "無効"}</p>
         {!reviewed && (
           <p>
@@ -105,6 +105,13 @@ export async function Admin({
           </label>
           <button>取り込む</button>
         </form>
+      </section>
+      <section className={styles.card}>
+        <h2>取得異常の監視</h2>
+        <p>アクセス拒否・レート制限を受けた場合は自動取得を停止します。公式の利用条件と接続状況を手動で確認してから再開してください。</p>
+        <p>最終全件成功から3時間の経過、定期取得の停滞、前日実績の未保存を監視できます。GitHub Actionsとは別の設定が必要です。取得を有効にしただけでは監視メールは始まりません。</p>
+        <p><a href="/downloads/weekly-cast-monitor.gs" download>独立監視用コード</a> ／ <a href="/downloads/weekly-cast-monitor-appsscript.json" download>監視用設定ファイル</a></p>
+        <p>所有者の非公開Apps Scriptに設定します。専用の監視コードを使い、DBの管理用キーは入力しません。設定後は同じ異常の重複通知を抑え、メール送信失敗時は次回に再試行します。</p>
       </section>
       <h2>実行履歴</h2>
       {!runs.data.length && <p>実行履歴はまだありません。</p>}

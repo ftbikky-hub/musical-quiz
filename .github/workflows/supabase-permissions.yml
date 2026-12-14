@@ -6,6 +6,9 @@ on:
       - 'supabase/**'
       - 'tests/supabase-permissions.test.mjs'
       - 'tests/weekly-cast.test.mjs'
+      - 'public/downloads/weekly-cast-monitor*'
+      - 'app/cast/weekly/health/**'
+      - 'app/cast/weekly/admin.tsx'
       - 'lib/weekly-cast/**'
       - 'package*.json'
       - '.github/workflows/supabase-permissions.yml'
@@ -16,6 +19,9 @@ on:
       - 'supabase/**'
       - 'tests/supabase-permissions.test.mjs'
       - 'tests/weekly-cast.test.mjs'
+      - 'public/downloads/weekly-cast-monitor*'
+      - 'app/cast/weekly/health/**'
+      - 'app/cast/weekly/admin.tsx'
       - 'lib/weekly-cast/**'
       - 'package*.json'
       - '.github/workflows/supabase-permissions.yml'
@@ -36,3 +42,8 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run test:supabase
+      - name: Build with placeholder credentials
+        run: npm run build -- --webpack
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-not-a-real-key
