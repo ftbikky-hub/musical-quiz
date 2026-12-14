@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchCast, importCast, toggleSchedule } from "./actions";
 import { Pages, stamp } from "./view";
+import { CastRunStatus, castRunStatus } from "./run-status";
 import styles from "./weekly.module.css";
 export async function Admin({
   db,
@@ -10,7 +11,7 @@ export async function Admin({
   page: number;
 }) {
   const offset = (page - 1) * 20;
-  const [runs, config, ok, last] = await Promise.all([
+  const [runs, config, ok, status] = await Promise.all([
     db
       .from("wc_run_summary")
       .select("*")
@@ -20,17 +21,15 @@ export async function Admin({
     db
       .from("wc_run_summary")
       .select("finished_at")
+      .in("mode", ["manual", "scheduled"])
       .is("error", null)
       .not("finished_at", "is", null)
+      .gt("success_count", 0)
       .order("finished_at", { ascending: false })
       .limit(1),
-    db
-      .from("wc_runs")
-      .select("started_at")
-      .order("started_at", { ascending: false })
-      .limit(1),
+    castRunStatus(db),
   ]);
-  if (runs.error || config.error || ok.error || last.error)
+  if (runs.error || config.error || ok.error)
     throw new Error("取得履歴を読み込めません");
   const failures = runs.data.length
     ? await db
@@ -49,10 +48,11 @@ export async function Admin({
       <section className={styles.card}>
         <h2>取得設定</h2>
         <p>
-          最終取得 {stamp(last.data[0]?.started_at)} ／ 最終正常取得{" "}
-          {stamp(ok.data[0]?.finished_at)}
+          <CastRunStatus status={status} />
+          <br />
+          最終全件成功 {stamp(ok.data[0]?.finished_at)}（日本時間）
         </p>
-        <p>週間予定は2時間ごと、前日実績は毎日12:00に取得（日本時間）</p>
+        <p>週間予定は偶数時17分、前日実績は12時以降の初回に取得（日本時間）。未実行の枠は30分ごとに確認します。</p>
         <p>自動取得　{reviewed && config.data.enabled ? "有効" : "無効"}</p>
         {!reviewed && (
           <p>

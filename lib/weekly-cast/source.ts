@@ -109,6 +109,7 @@ function entriesFromBox($: CheerioAPI, box: ReturnType<CheerioAPI>) {
       .filter(Boolean);
   };
   const entry = (line: string, category: string, role: string) => {
+    if (line === "未定" && role) return { category, role, actor: "", raw: line };
     const fields = line.match(/^([^（(）)]+?)(?:\s*([（(][\s\S]*[）)]))?$/u);
     if (
       !fields ||
@@ -196,8 +197,8 @@ export function parseCastPage(html: string, target: Target) {
       updatedRaw,
       /^\((\d{4})\/(\d{1,2})\/(\d{1,2})\s*更新\)$/u,
     );
-    // The page labels the cast as “this week” and provides its update date.
-    // The runner also checks that this is the current Tokyo week before persisting.
+    // The official update date anchors the published week, including the
+    // previous week's listing before the Monday rollover.
     const starts = mondayOf(updated);
     return [
       normalizeSheet({

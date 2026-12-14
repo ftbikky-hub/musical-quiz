@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { normalizeSheet, mondayOf, shift, tokyoDay } from "./model.ts";
+import { normalizeSheet, mondayOf, shift, tokyoDay, type CastSheet } from "./model.ts";
 import { discover, INDEX, officialReader, parseCastPage } from "./source.ts";
 import { parseCapturedCastPage } from "./capture.ts";
 
@@ -8,11 +8,29 @@ export type CastScope = "weekly" | "actual" | "both";
 
 const message = (e: unknown) =>
   e instanceof Error ? e.message : "取得処理に失敗しました";
+
+export function validatePublishedPeriod(sheet: CastSheet, today: string) {
+  const currentWeek = mondayOf(today);
+  const valid = sheet.kind === "weekly"
+    ? sheet.starts === currentWeek || sheet.starts === shift(currentWeek, -7)
+    : sheet.starts < today;
+  if (!valid) throw new Error(
+    `公式掲載日が取得対象外です（${sheet.performance}、掲載 ${sheet.starts}、取得日 ${today}）`,
+  );
+}
+
+function failureKind(error: string) {
+  if (/HTTP (3\d\d|401|403|429)\b|robots\.txt/.test(error)) return "stop";
+  if (/HTTP 5\d\d\b|fetch failed|timeout|aborted/i.test(error)) return "temporary";
+  return "individual";
+}
+
 export async function runCast(
   db: SupabaseClient,
   mode: "scheduled" | "manual" | "import",
   input?: CastImport,
   scope: CastScope = "both",
+  options: { report?: (line: string) => void; afterSave?: (sheet: CastSheet) => Promise<void> } = {},
 ) {
   const { data: id, error: beginError } = await db.rpc("wc_begin", {
     p_mode: mode,
@@ -23,7 +41,7 @@ export async function runCast(
   async function targetCount(n: number) {
     const { error } = await db
       .from("wc_runs")
-      .update(mode === "import" ? { target_count: n } : { target_count: n, alert_scope: scope })
+      .update({ target_count: n })
       .eq("id", id);
     if (error) throw new Error("取得対象件数を記録できません");
   }
@@ -49,6 +67,8 @@ export async function runCast(
         await record(normalizeSheet(json));
       }
     } else {
+      const marked = await db.from("wc_runs").update({ alert_scope: scope }).eq("id", id);
+      if (marked.error) throw new Error("取得範囲を記録できません");
       const read = await officialReader(),
         targets = scope === "actual"
           ? [{ url: new URL("previous", INDEX).href, kind: "actual" as const }]
@@ -56,6 +76,7 @@ export async function runCast(
       let plannedSheets = targets.length;
       await targetCount(plannedSheets);
       const today = tokyoDay();
+      let consecutiveTemporaryFailures = 0;
       for (const target of targets) {
         try {
           const sheets = parseCastPage(await read(target.url), target);
@@ -63,23 +84,24 @@ export async function runCast(
             plannedSheets += sheets.length - 1;
             await targetCount(plannedSheets);
           }
-          const expectedDate =
-            target.kind === "weekly" ? mondayOf(today) : shift(today, -1);
-          if (sheets.some((sheet) => sheet.starts !== expectedDate)) {
-            throw new Error("掲載期間と対象期間が一致しません");
+          for (const sheet of sheets) validatePublishedPeriod(sheet, today);
+          consecutiveTemporaryFailures = 0;
+          for (const sheet of sheets) {
+            await record(sheet);
+            await options.afterSave?.(sheet);
+            options.report?.(`保存 ${sheet.kind} ${sheet.starts} ${sheet.performance} ${sheet.entries.length}配役（${sheet.updatedRaw}）`);
           }
-          for (const sheet of sheets) await record(sheet);
         } catch (e) {
+          const reason = message(e);
+          options.report?.(`取得エラー ${target.url} ${reason}`);
           const { error } = await db
             .from("wc_observations")
-            .insert({ run_id: id, url: target.url, error: message(e) });
+            .insert({ run_id: id, url: target.url, error: reason });
           if (error) throw new Error("取得エラーを記録できません");
           failure = "一部の公演を取得できませんでした";
-          if (
-            /HTTP (3\d\d|401|403|429|5\d\d)|fetch failed|timeout/i.test(
-              message(e),
-            )
-          )
+          const type = failureKind(reason);
+          consecutiveTemporaryFailures = type === "temporary" ? consecutiveTemporaryFailures + 1 : 0;
+          if (type === "stop" || consecutiveTemporaryFailures >= 2)
             break;
         }
       }
@@ -93,5 +115,6 @@ export async function runCast(
     .eq("id", id)
     .is("finished_at", null);
   if (error) throw new Error("実行終了を記録できません");
+  options.report?.(`取得記録 ${id}（${scope}）`);
   if (failure) throw new Error(failure);
 }

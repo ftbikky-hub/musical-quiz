@@ -7,6 +7,7 @@ import {
   parseSlots,
   changeLabels,
   mondayOf,
+  shift,
   tokyoDay,
 } from "../lib/weekly-cast/model.ts";
 import {
@@ -14,7 +15,8 @@ import {
   parseCastPage,
   officialReader,
 } from "../lib/weekly-cast/source.ts";
-import { runCast } from "../lib/weekly-cast/run.ts";
+import { runCast, validatePublishedPeriod } from "../lib/weekly-cast/run.ts";
+import { dueCastScope, scheduleWindow } from "../lib/weekly-cast/schedule.ts";
 import { parseCapturedCastPage } from "../lib/weekly-cast/capture.ts";
 
 const starts = "2026-12-07",
@@ -101,6 +103,103 @@ test("official-shaped list discovers weekly shows and the single previous-day pa
       ),
     /劇団四季/,
   );
+});
+
+test("Monday uses official dates and rejects future or out-of-window listings", () => {
+  const monday = "2026-12-14";
+  const [weekly] = parseCastPage(markup, target);
+  const [actual] = parseCastPage(previousMarkup, previousTarget);
+  assert.doesNotThrow(() => validatePublishedPeriod(weekly, monday));
+  assert.doesNotThrow(() => validatePublishedPeriod({ ...weekly, starts: monday }, monday));
+  assert.doesNotThrow(() => validatePublishedPeriod(actual, monday));
+  assert.throws(() => validatePublishedPeriod({ ...weekly, starts: "2026-11-30" }, monday), /2026-11-30/);
+  assert.throws(() => validatePublishedPeriod({ ...actual, starts: monday }, monday), /2026-12-14/);
+});
+
+test("official weekly role marked 未定 is kept without inventing a performer", () => {
+  const [weekly] = parseCastPage(markup.replace(
+    "甲　（7日（月）昼，9日（夜））<br>己（10日～13日）",
+    "未定",
+  ), target);
+  const [pending] = weekly.entries;
+  assert.deepEqual(pending, {
+    category: "主要キャスト", role: "役一", actor: "", raw: "未定", slots: [],
+  });
+  assert.ok(weekly.entries.some((e) => e.actor === "乙"));
+  assert.equal(changeLabels([pending], [{ ...pending, actor: "甲", raw: "" }]), "配役確定");
+  assert.throws(() => parseCastPage(previousMarkup.replace(">甲</td>", ">未定</td>"), previousTarget));
+  assert.throws(() => normalizeSheet({ ...weekly, entries: [{ ...pending, role: "" }] }));
+});
+
+test("backup invocations skip handled slots and catch a missed noon run later that day", async () => {
+  const at = (time) => new Date("2026-12-14T" + time + ":00Z");
+  const rows = [];
+  const db = { from: () => ({
+    select: () => ({ eq: () => ({ gte: async (_, start) => ({
+      data: rows.filter((r) => r.started_at >= start),
+    }) }) }),
+  }) };
+  assert.equal(scheduleWindow(at("00:57")).weeklyStart.toISOString(), "2026-12-13T23:00:00.000Z");
+  assert.equal(await dueCastScope(db, at("02:57")), "weekly");
+  assert.equal(await dueCastScope(db, at("03:17")), "both");
+  rows.push({ started_at: at("03:19").toISOString(), alert_scope: "weekly" });
+  assert.equal(await dueCastScope(db, at("03:47")), "actual");
+  rows.push({ started_at: at("03:48").toISOString(), alert_scope: "actual" });
+  assert.equal(await dueCastScope(db, at("04:10")), null);
+  assert.equal(await dueCastScope(db, at("05:17")), "weekly");
+  rows.length = 0;
+  assert.equal(await dueCastScope(db, at("05:17")), "both");
+});
+
+test("isolated upstream error preserves other shows and logs partial failure", async (t) => {
+  const saved = [], errors = [], requests = [], updates = [];
+  const previous = process.env.SHIKI_CAST_SOURCE_REVIEWED;
+  process.env.SHIKI_CAST_SOURCE_REVIEWED = "true";
+  t.after(() => {
+    if (previous === undefined) delete process.env.SHIKI_CAST_SOURCE_REVIEWED;
+    else process.env.SHIKI_CAST_SOURCE_REVIEWED = previous;
+  });
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: new Date("2026-12-13T17:00:00Z") });
+  let status = 502;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    requests.push(url);
+    if (url.endsWith("robots.txt")) return new Response("User-agent: *\nAllow: /");
+    if (url === "https://www.shiki.jp/cast/") return new Response(listPage([target, nextTarget]));
+    if (url === target.url) return new Response(null, { status });
+    return new Response(markup);
+  });
+  const db = {
+    rpc: async (name, args) => {
+      if (name === "wc_record") saved.push(args.p);
+      return { data: "run" };
+    },
+    from: () => ({
+      update: (update) => {
+        updates.push(update);
+        return { eq: () => ({ is: async () => ({}) }) };
+      },
+      insert: async (error) => { errors.push(error); return {}; },
+    }),
+  };
+  async function acquire() {
+    const rejection = assert.rejects(runCast(db, "scheduled", undefined, "weekly"), /一部の公演/);
+    for (let i = 0; i < 20; i++) {
+      await new Promise(setImmediate);
+      t.mock.timers.tick(2000);
+    }
+    await rejection;
+  }
+  await acquire();
+  assert.equal(errors[0].error, "公式サイト HTTP 502");
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].starts, starts);
+  assert.ok(updates.at(-1).error);
+  status = 429;
+  requests.length = 0;
+  await acquire();
+  assert.equal(errors.at(-1).error, "公式サイト HTTP 429");
+  assert.ok(!requests.includes(nextTarget.url));
+  assert.equal(saved.length, 1);
 });
 test("official-shaped details preserve nested theater labels, named cast, original dates and grouping", () => {
   const [weekly] = parseCastPage(markup, target);
@@ -313,6 +412,9 @@ for (const oldDefaults of [false, true]) test(`cast alert permissions, complete 
 
     const monday = "2026-12-14";
     const next = [show("作品A",[a("乙","二"),a("甲","一","14日")],monday),show("作品B",[a("丙")],monday)];
+    await run([next[0], initial[1]]);
+    assert.equal(await scalar("select starts::text from wc_alert_baselines where kind='weekly'"), starts);
+    assert.equal(await count("wc_alerts"), 0);
     await run(next);
     assert.equal(await count("wc_alerts"), 0);
     const moved = [show("作品A",[a("丁"),a("乙","二")],monday),show("作品B",[a("甲"),a("戊","二")],monday)];
@@ -463,11 +565,12 @@ for (const oldDefaults of [false, true])
         );
         await finish(bad);
         assert.equal(await scalar("select revision from wc_current"), 2);
+        const futureWeek = shift(mondayOf(tokyoDay() > ends ? tokyoDay() : ends), 7);
         await record({
           ...sheet,
-          starts: "2026-12-14",
-          ends: "2026-12-20",
-          periodRaw: "12月14日〜20日",
+          starts: futureWeek,
+          ends: shift(futureWeek, 6),
+          periodRaw: futureWeek,
         });
         await record({
           ...sheet,
@@ -481,6 +584,9 @@ for (const oldDefaults of [false, true])
           ...sheet,
           work: "移動後作品",
           performance: "移動後公演",
+          starts: futureWeek,
+          ends: shift(futureWeek, 6),
+          periodRaw: futureWeek,
         });
         assert.equal(
           await scalar("select count(*)::int from wc_notifications where kind='work_move' and actor='甲'"),
