@@ -16,7 +16,7 @@ on:
         type: boolean
         default: false
   schedule:
-    - cron: '17,47 1-23/2 * * *' # JST偶数時。47分は未実行時の予備
+    - cron: '17,47 * * * *' # JST偶数時17分が基本。残りは同じ枠が未実行の場合のみ取得
 permissions:
   contents: read
 concurrency:

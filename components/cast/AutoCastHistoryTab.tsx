@@ -144,12 +144,12 @@ export default function AutoCastHistoryTab({
                   <span className="text-neutral-400">{fmtYMD(day)}{row.session ? `（${row.session}）` : ""}</span>
                 </div>
                 <p className="text-sm">
-                  {performerId ? <Link href={`/cast/performer/${performerId}`} className="font-bold hover:underline">{row.actor}</Link> : <strong>{row.actor}</strong>}
+                  {performerId ? <Link href={`/cast/performer/${performerId}`} className="font-bold hover:underline">{row.actor}</Link> : <strong>{row.actor || row.raw}</strong>}
                   <span className="text-neutral-500">　{row.role || row.category}</span>
                 </p>
                 <p className="mt-1 text-sm font-bold">{row.work}</p>
                 <p className="text-xs text-neutral-500">{row.performance} ／ {row.city || "開催地未掲載"}</p>
-                {row.raw && <p className="mt-1 text-xs text-neutral-400">掲載表記：{row.raw}</p>}
+                {row.actor && row.raw && <p className="mt-1 text-xs text-neutral-400">掲載表記：{row.raw}</p>}
                 <Link href={`/cast/weekly?tab=detail&id=${row.id}`} className="mt-2 inline-block text-xs text-neutral-500 underline hover:text-neutral-900">
                   自動取得の公演詳細 →
                 </Link>

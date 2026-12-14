@@ -52,7 +52,7 @@ export async function Admin({
           <br />
           最終全件成功 {stamp(ok.data[0]?.finished_at)}（日本時間）
         </p>
-        <p>週間予定は偶数時17分、前日実績は12時台に取得（日本時間）。47分は未実行時の予備枠です。</p>
+        <p>週間予定は偶数時17分、前日実績は12時以降の初回に取得（日本時間）。未実行の枠は30分ごとに確認します。</p>
         <p>自動取得　{reviewed && config.data.enabled ? "有効" : "無効"}</p>
         {!reviewed && (
           <p>

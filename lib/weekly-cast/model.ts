@@ -159,10 +159,12 @@ export function normalizeSheet(input: unknown): CastSheet {
     value(row, "raw", false);
     const raw = (row.raw ?? "") as string;
     const label = dateLabel(raw);
+    const role = value(row, "role", false);
+    const pending = kind === "weekly" && role !== "" && raw === "未定";
     return {
       category: value(row, "category"),
-      role: value(row, "role", false),
-      actor: value(row, "actor"),
+      role,
+      actor: value(row, "actor", !pending),
       raw,
       slots:
         kind === "actual" && /^(?:[昼夜](?:公演)?)?$/.test(label)
@@ -194,6 +196,10 @@ export function normalizeSheet(input: unknown): CastSheet {
   };
 }
 export function changeLabels(before: Entry[], after: Entry[]) {
+  const wasPending = before.some((x) => !x.actor);
+  const isPending = after.some((x) => !x.actor);
+  if (wasPending && !isPending && after.length) return "配役確定";
+  if (!wasPending && isPending) return "配役未定";
   const oldNames = new Set(before.map((x) => x.actor)),
     newNames = new Set(after.map((x) => x.actor));
   const removed = [...oldNames].some((x) => !newNames.has(x)),

@@ -116,6 +116,21 @@ test("Monday uses official dates and rejects future or out-of-window listings", 
   assert.throws(() => validatePublishedPeriod({ ...actual, starts: monday }, monday), /2026-12-14/);
 });
 
+test("official weekly role marked 未定 is kept without inventing a performer", () => {
+  const [weekly] = parseCastPage(markup.replace(
+    "甲　（7日（月）昼，9日（夜））<br>己（10日～13日）",
+    "未定",
+  ), target);
+  const [pending] = weekly.entries;
+  assert.deepEqual(pending, {
+    category: "主要キャスト", role: "役一", actor: "", raw: "未定", slots: [],
+  });
+  assert.ok(weekly.entries.some((e) => e.actor === "乙"));
+  assert.equal(changeLabels([pending], [{ ...pending, actor: "甲", raw: "" }]), "配役確定");
+  assert.throws(() => parseCastPage(previousMarkup.replace(">甲</td>", ">未定</td>"), previousTarget));
+  assert.throws(() => normalizeSheet({ ...weekly, entries: [{ ...pending, role: "" }] }));
+});
+
 test("backup invocations skip handled slots and catch a missed noon run later that day", async () => {
   const at = (time) => new Date("2026-12-14T" + time + ":00Z");
   const rows = [];

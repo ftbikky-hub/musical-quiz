@@ -19,7 +19,7 @@ export const kindLabel = (k: string) =>
       ? "週間予定"
       : "前日実績";
 export const castText = (rows: Entry[]) =>
-  rows.map((x) => x.actor + (x.raw ? " " + x.raw : "")).join("、") || "なし";
+  rows.map((x) => [x.actor, x.raw].filter(Boolean).join(" ")).join("、") || "なし";
 export function CastList({ entries }: { entries: Entry[] }) {
   const groups = new Map<string, Entry[]>();
   for (const entry of entries) {
@@ -35,12 +35,16 @@ export function CastList({ entries }: { entries: Entry[] }) {
             {members.map((e, index) => (
               <span key={e.actor + index}>
                 {index > 0 && "、"}
-                <Link href={url({ tab: "search", actor: e.actor })}>{e.actor}</Link>
-                <small>
-                  {e.raw
-                    ? e.raw + (e.slots.length ? "" : "（日程未確認）")
-                    : "日程の個別指定なし"}
-                </small>
+                {e.actor ? (
+                  <>
+                    <Link href={url({ tab: "search", actor: e.actor })}>{e.actor}</Link>
+                    <small>
+                      {e.raw
+                        ? e.raw + (e.slots.length ? "" : "（日程未確認）")
+                        : "日程の個別指定なし"}
+                    </small>
+                  </>
+                ) : <span>{e.raw}</span>}
               </span>
             ))}
           </dd>

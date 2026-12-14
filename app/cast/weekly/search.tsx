@@ -115,7 +115,7 @@ export async function Search({
                 {kindLabel(r.kind)}　{r.starts} 〜 {r.ends}
               </small>
               <p>
-                <strong>{r.actor}</strong>　{r.role || r.category}　
+                <strong>{r.actor || r.raw}</strong>　{r.role || r.category}　
                 <Link
                   href={
                     r.kind === "legacy"
@@ -131,7 +131,7 @@ export async function Search({
                 {r.day
                   ? r.day + " " + (r.session || "時間帯未確認")
                   : "出演日未確認"}{" "}
-                {r.raw}
+                {r.actor && r.raw}
               </span>
             </li>
           ))}
