@@ -14,7 +14,8 @@ import {
   parseCastPage,
   officialReader,
 } from "../lib/weekly-cast/source.ts";
-import { runCast } from "../lib/weekly-cast/run.ts";
+import { runCast, validatePublishedPeriod } from "../lib/weekly-cast/run.ts";
+import { dueCastScope, scheduleWindow } from "../lib/weekly-cast/schedule.ts";
 import { parseCapturedCastPage } from "../lib/weekly-cast/capture.ts";
 
 const starts = "2026-12-07",
@@ -101,6 +102,88 @@ test("official-shaped list discovers weekly shows and the single previous-day pa
       ),
     /劇団四季/,
   );
+});
+
+test("Monday uses official dates and rejects future or out-of-window listings", () => {
+  const monday = "2026-12-14";
+  const [weekly] = parseCastPage(markup, target);
+  const [actual] = parseCastPage(previousMarkup, previousTarget);
+  assert.doesNotThrow(() => validatePublishedPeriod(weekly, monday));
+  assert.doesNotThrow(() => validatePublishedPeriod({ ...weekly, starts: monday }, monday));
+  assert.doesNotThrow(() => validatePublishedPeriod(actual, monday));
+  assert.throws(() => validatePublishedPeriod({ ...weekly, starts: "2026-11-30" }, monday), /2026-11-30/);
+  assert.throws(() => validatePublishedPeriod({ ...actual, starts: monday }, monday), /2026-12-14/);
+});
+
+test("backup invocations skip handled slots and catch a missed noon run later that day", async () => {
+  const at = (time) => new Date("2026-12-14T" + time + ":00Z");
+  const rows = [];
+  const db = { from: () => ({
+    select: () => ({ eq: () => ({ gte: async (_, start) => ({
+      data: rows.filter((r) => r.started_at >= start),
+    }) }) }),
+  }) };
+  assert.equal(scheduleWindow(at("00:57")).weeklyStart.toISOString(), "2026-12-13T23:00:00.000Z");
+  assert.equal(await dueCastScope(db, at("02:57")), "weekly");
+  assert.equal(await dueCastScope(db, at("03:17")), "both");
+  rows.push({ started_at: at("03:19").toISOString(), alert_scope: "weekly" });
+  assert.equal(await dueCastScope(db, at("03:47")), "actual");
+  rows.push({ started_at: at("03:48").toISOString(), alert_scope: "actual" });
+  assert.equal(await dueCastScope(db, at("04:10")), null);
+  assert.equal(await dueCastScope(db, at("05:17")), "weekly");
+  rows.length = 0;
+  assert.equal(await dueCastScope(db, at("05:17")), "both");
+});
+
+test("isolated upstream error preserves other shows and logs partial failure", async (t) => {
+  const saved = [], errors = [], requests = [], updates = [];
+  const previous = process.env.SHIKI_CAST_SOURCE_REVIEWED;
+  process.env.SHIKI_CAST_SOURCE_REVIEWED = "true";
+  t.after(() => {
+    if (previous === undefined) delete process.env.SHIKI_CAST_SOURCE_REVIEWED;
+    else process.env.SHIKI_CAST_SOURCE_REVIEWED = previous;
+  });
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: new Date("2026-12-13T17:00:00Z") });
+  let status = 502;
+  t.mock.method(globalThis, "fetch", async (url) => {
+    requests.push(url);
+    if (url.endsWith("robots.txt")) return new Response("User-agent: *\nAllow: /");
+    if (url === "https://www.shiki.jp/cast/") return new Response(listPage([target, nextTarget]));
+    if (url === target.url) return new Response(null, { status });
+    return new Response(markup);
+  });
+  const db = {
+    rpc: async (name, args) => {
+      if (name === "wc_record") saved.push(args.p);
+      return { data: "run" };
+    },
+    from: () => ({
+      update: (update) => {
+        updates.push(update);
+        return { eq: () => ({ is: async () => ({}) }) };
+      },
+      insert: async (error) => { errors.push(error); return {}; },
+    }),
+  };
+  async function acquire() {
+    const rejection = assert.rejects(runCast(db, "scheduled", undefined, "weekly"), /一部の公演/);
+    for (let i = 0; i < 20; i++) {
+      await new Promise(setImmediate);
+      t.mock.timers.tick(2000);
+    }
+    await rejection;
+  }
+  await acquire();
+  assert.equal(errors[0].error, "公式サイト HTTP 502");
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].starts, starts);
+  assert.ok(updates.at(-1).error);
+  status = 429;
+  requests.length = 0;
+  await acquire();
+  assert.equal(errors.at(-1).error, "公式サイト HTTP 429");
+  assert.ok(!requests.includes(nextTarget.url));
+  assert.equal(saved.length, 1);
 });
 test("official-shaped details preserve nested theater labels, named cast, original dates and grouping", () => {
   const [weekly] = parseCastPage(markup, target);

@@ -27,6 +27,7 @@ import { Admin } from "./admin";
 import { Favorites } from "./favorites";
 import { Search } from "./search";
 import { Alerts } from "./alerts";
+import { CastRunStatus, castRunStatus } from "./run-status";
 import styles from "./weekly.module.css";
 
 export const metadata: Metadata = {
@@ -46,7 +47,7 @@ const tabs = {
 };
 async function weekView(db: SupabaseClient, q: Params, isOwner: boolean) {
   const week = mondayOf(isoDay(q.week || "") ? q.week : tokyoDay());
-  const [sheets, last] = await Promise.all([
+  const [sheets, status] = await Promise.all([
     db
       .from("wc_current")
       .select("*")
@@ -54,13 +55,9 @@ async function weekView(db: SupabaseClient, q: Params, isOwner: boolean) {
       .eq("kind", "weekly")
       .order("work")
       .order("city"),
-    db
-      .from("wc_runs")
-      .select("started_at")
-      .order("started_at", { ascending: false })
-      .limit(1),
+    castRunStatus(db, true),
   ]);
-  if (sheets.error || last.error)
+  if (sheets.error)
     throw new Error("週間キャストを読み込めません");
   const filter = (q.find || "").trim().toLocaleLowerCase();
   const matches = (sheets.data as CurrentSheet[]).filter((s) =>
@@ -98,7 +95,7 @@ async function weekView(db: SupabaseClient, q: Params, isOwner: boolean) {
           <button>表示</button>
         </form>
         <div className={styles.bar}>
-          <small>最終取得 {stamp(last.data[0]?.started_at)}（日本時間）</small>
+          <small><CastRunStatus status={status} /></small>
           {isOwner && process.env.SHIKI_CAST_SOURCE_REVIEWED === "true" ? (
             <form action={fetchCast}>
               <button>手動更新</button>
@@ -118,7 +115,7 @@ async function weekView(db: SupabaseClient, q: Params, isOwner: boolean) {
         <p className={styles.empty}>
           {filter
             ? "条件に合う公演はありません。"
-            : "この週のキャストはまだ登録されていません。"}
+            : "この週のキャストはまだ登録されていません。公式掲載の切り替え前は、前週を選んで確認できます。"}
         </p>
       )}
     </>
