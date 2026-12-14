@@ -1,4 +1,4 @@
-name: Weekly cast production display check
+name: Weekly cast production verification
 on:
   push:
     branches: [diagnostics/weekly-cast-dec14]
@@ -11,10 +11,28 @@ jobs:
     steps:
       - run: |
           cast_page=$(curl --fail --silent --show-error --max-time 20 'https://musical-quiz-delta.vercel.app/cast/weekly?week=2026-12-14')
-          for label in '最終取得試行' '最終取得成功' 'アナと雪の女王' 'ノートルダムの鐘'; do
+          for label in '最終取得試行' '最終取得成功' 'リトルマーメイド' 'アリエル' '未定'; do
             if [[ "$cast_page" != *"$label"* ]]; then
               echo "Missing expected production response text: $label"
               exit 1
             fi
           done
           echo "Production weekly page shows both acquisition timestamps and this week's saved casts."
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: |
+          node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import { createClient } from "@supabase/supabase-js";
+            import { dueCastScope } from "./lib/weekly-cast/schedule.ts";
+            const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+            assert.equal(await dueCastScope(db, new Date("2026-12-14T02:47:00Z")), null);
+            console.log("The 11:47 JST backup slot detects this interval was already acquired.");
+          '
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
