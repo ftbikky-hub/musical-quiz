@@ -42,6 +42,8 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run test:supabase
+      - name: Lint acquisition reliability code
+        run: npx eslint lib/weekly-cast/reliability.ts lib/weekly-cast/schedule.ts lib/weekly-cast/run.ts lib/weekly-cast/health.ts app/cast/weekly/health/route.ts app/cast/weekly/admin.tsx
       - name: Build with placeholder credentials
         run: npm run build -- --webpack
         env:

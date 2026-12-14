@@ -195,6 +195,7 @@ test("isolated upstream error preserves other shows and logs partial failure", a
   await acquire();
   assert.equal(errors.at(-1).error, "公式サイト HTTP 429");
   assert.ok(!requests.includes(nextTarget.url));
+  assert.ok(updates.some(update => update.enabled === false));
   assert.equal(saved.length, 1);
 });
 test("official-shaped details preserve nested theater labels, named cast, original dates and grouping", () => {
@@ -940,7 +941,7 @@ test("robots HTTP 401/403/429 or redirect persist a stop without retries",async 
 test("timeout remains a failed run instead of disabling or clearing saved casts",async t=>{
   const previous=process.env.SHIKI_CAST_SOURCE_REVIEWED;process.env.SHIKI_CAST_SOURCE_REVIEWED="true";
   t.after(()=>{if(previous===undefined)delete process.env.SHIKI_CAST_SOURCE_REVIEWED;else process.env.SHIKI_CAST_SOURCE_REVIEWED=previous;});
-  const db=castReliabilityDb([castRun("test-run","03:17")]);
+  const db=castReliabilityDb([castRun("test-run","03:17",{finished_at:null})]);
   t.mock.method(globalThis,"fetch",async()=>{throw new TypeError("fetch failed")});
   await assert.rejects(runCast(db,"scheduled",undefined,"actual"),/fetch failed/);
   assert.equal(db.config.enabled,true);
@@ -961,8 +962,9 @@ test("three-hour boundary is exact, and partial/import success cannot hide stale
 });
 test("external health assessment detects stopped Actions, missing or incomplete actual days, and deliberate pauses",()=>{
   const good=castRun("good","01:00"),partial=castRun("partial","03:17",{error:"partial",target_count:2,success_count:1});
-  const input={enabled:true,runs:[good,partial],
-    observations:[castCoverage("good","2026-12-10"),castCoverage("good","2026-12-12"),castCoverage("partial","2026-12-13")],
+  const imported=castRun("imported","03:30",{mode:"import"});
+  const input={enabled:true,runs:[good,partial,imported],
+    observations:[castCoverage("good","2026-12-10"),castCoverage("good","2026-12-12"),castCoverage("partial","2026-12-13"),castCoverage("imported","2026-12-13")],
     lastWeeklySuccess:good,lastScheduled:good};
   const result=assessCastHealth(input,new Date("2026-12-14T05:00:00Z"));
   assert(result.issues.some(i=>i.key==="runner-stale"));

@@ -16,7 +16,7 @@ export function assessCastHealth(input: CastHealthInput, now = new Date()) {
   const latestNetwork = ordered.find(r => r.mode !== "import");
   if (latestNetwork?.error && classifyCastFailure(latestNetwork.error) === "stop")
     issues.push({ key: "source-blocked", message: "公式サイトのアクセス拒否・制限を検知し、自動取得を停止しています。所有者による確認が必要です。" });
-  const complete = new Set(input.runs.filter(completeCastRun).map(r => r.id));
+  const complete = new Set(input.runs.filter(r => r.mode !== "import" && completeCastRun(r)).map(r => r.id));
   const days = new Set(input.observations.filter(o => complete.has(o.run_id) && o.wc_periods.kind === "actual").map(o => o.wc_periods.starts));
   const storedDays = [...days].filter(d => d >= start && d <= yesterday).sort();
   const first = storedDays[0] ?? yesterday;
@@ -32,7 +32,7 @@ export function assessCastHealth(input: CastHealthInput, now = new Date()) {
     if (!lastScheduled || now.getTime()-Date.parse(lastScheduled) >= 3*60*60_000)
       issues.push({ key: "runner-stale", message: "3時間以上、定期取得の開始記録がありません。GitHub Actionsの停止・無効化・遅延等を確認してください。" });
     for (const date of missingActualDays)
-      issues.push({ key: "actual-missing:"+date, message: date+"の前日実績を全件保存した記録がありません。公式未掲載・休演・取得失敗を確認してください（欠損の可能性であり休演を断定しません）。" });
+      issues.push({ key: "actual-missing:"+date, message: date+"の前日実績を公式から全件取得した記録がありません（手動ファイル取り込みは全件取得の証明と分けます）。公式未掲載・休演・取得失敗を確認してください（欠損の可能性であり休演を断定しません）。" });
   }
   return { version: 1, checkedAt: now.toISOString(), enabled: input.enabled, lastWeeklySuccessAt: lastSuccess, lastScheduledAttemptAt: lastScheduled, yesterday, missingActualDays, issues };
 }
