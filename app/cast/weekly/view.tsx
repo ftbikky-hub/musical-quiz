@@ -162,7 +162,7 @@ export function Detail({ s, q }: { s: CurrentSheet; q: Params }) {
         <Groups entries={s.entries} fold={false} />
       )}
       <footer>
-        公式更新 {s.updated_raw || "未掲載"} ／ 最終取得 {stamp(s.observed_at)}
+        公式更新 {s.updated_raw || "未掲載"} ／ この公演の最終取得成功 {stamp(s.observed_at)}
         　
         <a href={s.url} rel="noreferrer" target="_blank">
           公式キャストページ ↗

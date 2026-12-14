@@ -7,6 +7,7 @@ import {
   parseSlots,
   changeLabels,
   mondayOf,
+  shift,
   tokyoDay,
 } from "../lib/weekly-cast/model.ts";
 import {
@@ -396,6 +397,9 @@ for (const oldDefaults of [false, true]) test(`cast alert permissions, complete 
 
     const monday = "2026-12-14";
     const next = [show("作品A",[a("乙","二"),a("甲","一","14日")],monday),show("作品B",[a("丙")],monday)];
+    await run([next[0], initial[1]]);
+    assert.equal(await scalar("select starts::text from wc_alert_baselines where kind='weekly'"), starts);
+    assert.equal(await count("wc_alerts"), 0);
     await run(next);
     assert.equal(await count("wc_alerts"), 0);
     const moved = [show("作品A",[a("丁"),a("乙","二")],monday),show("作品B",[a("甲"),a("戊","二")],monday)];
@@ -546,11 +550,12 @@ for (const oldDefaults of [false, true])
         );
         await finish(bad);
         assert.equal(await scalar("select revision from wc_current"), 2);
+        const futureWeek = shift(mondayOf(tokyoDay() > ends ? tokyoDay() : ends), 7);
         await record({
           ...sheet,
-          starts: "2026-12-14",
-          ends: "2026-12-20",
-          periodRaw: "12月14日〜20日",
+          starts: futureWeek,
+          ends: shift(futureWeek, 6),
+          periodRaw: futureWeek,
         });
         await record({
           ...sheet,
@@ -564,6 +569,9 @@ for (const oldDefaults of [false, true])
           ...sheet,
           work: "移動後作品",
           performance: "移動後公演",
+          starts: futureWeek,
+          ends: shift(futureWeek, 6),
+          periodRaw: futureWeek,
         });
         assert.equal(
           await scalar("select count(*)::int from wc_notifications where kind='work_move' and actor='甲'"),

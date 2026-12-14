@@ -5,7 +5,7 @@ export async function castRunStatus(db: SupabaseClient, weeklyOnly = false) {
   let attempts = db.from("wc_runs").select("started_at,finished_at,error")
     .in("mode", ["manual", "scheduled"]);
   let saves = db.from("wc_observations")
-    .select(weeklyOnly ? "observed_at,wc_runs!inner(mode),wc_periods!inner(kind)" : "observed_at,wc_runs!inner(mode)")
+    .select("observed_at,wc_runs!inner(mode),wc_periods!inner(kind)")
     .in("wc_runs.mode", ["manual", "scheduled"])
     .is("error", null).not("version_id", "is", null);
   if (weeklyOnly) {
