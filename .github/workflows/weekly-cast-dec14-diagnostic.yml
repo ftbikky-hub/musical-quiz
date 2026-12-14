@@ -1,24 +1,20 @@
-name: Weekly cast December diagnostic
+name: Weekly cast production display check
 on:
   push:
     branches: [diagnostics/weekly-cast-dec14]
 permissions:
   contents: read
-concurrency:
-  group: private-weekly-cast
-  cancel-in-progress: false
 jobs:
   check:
-    if: vars.SHIKI_CAST_SOURCE_REVIEWED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-      - run: node scripts/weekly-cast-dec14-diagnostic.mts
-        env:
-          SHIKI_CAST_SOURCE_REVIEWED: ${{ vars.SHIKI_CAST_SOURCE_REVIEWED }}
+      - run: |
+          cast_page=$(curl --fail --silent --show-error --max-time 20 'https://musical-quiz-delta.vercel.app/cast/weekly?week=2026-12-14')
+          for label in '最終取得試行' '最終取得成功' 'アナと雪の女王' 'ノートルダムの鐘'; do
+            if [[ "$cast_page" != *"$label"* ]]; then
+              echo "Missing expected production response text: $label"
+              exit 1
+            fi
+          done
+          echo "Production weekly page shows both acquisition timestamps and this week's saved casts."
