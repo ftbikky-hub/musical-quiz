@@ -1,0 +1,24 @@
+name: Weekly cast December diagnostic
+on:
+  push:
+    branches: [diagnostics/weekly-cast-dec14]
+permissions:
+  contents: read
+concurrency:
+  group: private-weekly-cast
+  cancel-in-progress: false
+jobs:
+  check:
+    if: vars.SHIKI_CAST_SOURCE_REVIEWED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: node scripts/weekly-cast-dec14-diagnostic.mts
+        env:
+          SHIKI_CAST_SOURCE_REVIEWED: ${{ vars.SHIKI_CAST_SOURCE_REVIEWED }}
