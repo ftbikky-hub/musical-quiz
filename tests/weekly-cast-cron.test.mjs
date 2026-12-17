@@ -29,7 +29,7 @@ for(const oldDefaults of [false,true])test("cron installation starts inactive, s
  "create table cron.job(jobid bigint generated always as identity,jobname text,schedule text,command text,active boolean default true);"+
  "create table net.calls(url text,body jsonb,headers jsonb,timeout_milliseconds integer);"+
  "create function cron.schedule(job_name text,expression text,sql_command text) returns bigint language plpgsql as $$declare id bigint;begin insert into cron.job(jobname,schedule,command)values(job_name,expression,sql_command)returning jobid into id;return id;end$$;"+
- "create function cron.alter_job(job_id bigint,active boolean default null)returns void language plpgsql as $begin update cron.job set active=$2 where jobid=$1;end$;"+
+ "create function cron.alter_job(job_id bigint,active boolean default null)returns void language plpgsql as $$begin update cron.job set active=$2 where jobid=$1;end$$;"+
  "create function net.http_post(url text,body jsonb,headers jsonb,timeout_milliseconds integer)returns bigint language plpgsql as $$begin insert into net.calls values(url,body,headers,timeout_milliseconds);return 1;end$$;"+
  "create function extensions.hmac(bytea,bytea,text)returns bytea language sql as $$select decode(repeat('ab',32),'hex')$$;");
  await db.exec(await readFile(new URL("../supabase/migrations/20261210025337_weekly_cast.sql",import.meta.url),"utf8"));
