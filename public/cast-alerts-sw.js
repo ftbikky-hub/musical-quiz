@@ -8,6 +8,8 @@ async function receipt(payload, stage, error) {
     });
   }catch { /* No network retry loop, and acknowledgments never block display. */ }
 }
+self.addEventListener("install",event=>event.waitUntil(self.skipWaiting()));
+self.addEventListener("activate",event=>event.waitUntil(clients.claim()));
 self.addEventListener("push", (event) => {
   event.waitUntil((async()=>{
     let payload;

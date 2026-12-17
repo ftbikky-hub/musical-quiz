@@ -1099,7 +1099,7 @@ for(const oldDefaults of [false,true]) test("dated pending casts survive persist
   const before=await scalar("select count(*)::int from wc_versions");
   assert.equal(before,2);
   assert.equal(await scalar("select count(*)::int from wc_alerts"),1);
-  assert.equal(await scalar("select changes->0->'after'->2->>'raw' from wc_alerts"),"未定（18日〜20日）");
+  assert.equal(await scalar("select e->>'raw' from wc_alerts, lateral jsonb_array_elements(changes->0->'after') e where e->>'actor'=''"),"未定（18日〜20日）");
   assert.equal(await scalar("select count(*)::int from wc_search where actor='' and day='2026-12-18'"),1);
   await save([...mixed].reverse());
   assert.equal(await scalar("select count(*)::int from wc_versions"),before);
@@ -1121,7 +1121,7 @@ test("role-free ensembles and parallel role tables use validated structure, neve
  assert.equal(sheets[0].entries.length,4);
  assert.equal(sheets[0].entries[0].category,"男性アンサンブル");
  const parallel=markup.replace(
-  '<td colspan="2">\\n  <table class="inTable">',
+  /<td colspan="2">\s*<table class="inTable">/,
   '<td><table class="inTable"><tr><td class="top">別役</td><td>別俳優</td></tr></table></td><td><table class="inTable">');
  assert.ok(parseCastPage(parallel,target)[0].entries.some(e=>e.actor==="別俳優"));
  assert.throws(()=>parseCastPage(parallel.replace(">別役</td>",">別役</td>").replace("</table></td><td>","</table>（夜公演）</td><td>"),target),/周辺/);

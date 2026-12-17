@@ -31,7 +31,8 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
     let active = true;
     async function load() {
       try {
-        const registration = await navigator.serviceWorker?.getRegistration();
+        const registration = await navigator.serviceWorker?.getRegistration("/cast/weekly");
+        if(registration) void registration.update().catch(()=>{});
         const subscription = await registration?.pushManager?.getSubscription();
         if (!subscription) return;
         const response = await pushRequest({ action: "status", endpoint: subscription.endpoint });
