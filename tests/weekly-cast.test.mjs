@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import {
   normalizeSheet,
+  castForDate,
   parseSlots,
   changeLabels,
   mondayOf,
@@ -1037,4 +1038,76 @@ test("independent monitor retries unsent alerts, setup is idempotent, and other 
   h.state.failMail=false;h.context.checkCastAcquisition();assert.equal(h.sent.length,1);
   h.context.stopCastAcquisitionMonitor();assert.deepEqual(h.triggers,[other]);
   h.state.http=401;assert.throws(()=>h.context.setupCastAcquisitionMonitor(),/401/);assert.deepEqual(h.triggers,[other]);
+});
+
+test("dated pending performers coexist with multiple named actors across productions", () => {
+  for (const [work, role] of [["アナと雪の女王", "アナ"], ["検証用の別作品", "役二"]]) {
+    const html = markup.replace("検証用作品", work).replace("役一", role)
+      .replace("2026/12/09", "2026/12/17")
+      .replace("甲　（7日（月）昼，9日（夜））<br>己（10日～13日）",
+        "町島 智子（16日）<br>荒巻 くるみ（17日）<br>未定（18日〜20日）");
+    const [parsed] = parseCastPage(html, target);
+    const cast = parsed.entries.filter(e => e.role === role);
+    assert.deepEqual(cast.map(e => e.actor), ["町島 智子", "荒巻 くるみ", ""]);
+    assert.equal(cast[2].raw, "未定（18日〜20日）");
+    assert.deepEqual(cast[2].slots, [18,19,20].map(n => ({date:"2026-12-"+n, session:null})));
+    assert.equal(castForDate(cast, "2026-12-17").confirmed[0].actor, "荒巻 くるみ");
+    assert.equal(castForDate(cast, "2026-12-17").pending.length, 0);
+    assert.equal(castForDate(cast, "2026-12-18").confirmed.length, 0);
+    assert.equal(castForDate(cast, "2026-12-18").pending.length, 1);
+    assert.equal(castForDate(cast, "2026-12-18", "夜").pending.length, 0);
+    assert.equal(castForDate(cast, "2026-12-18", "夜").uncertain[0].actor, "");
+    const previous = [{...cast[0], slots:[]}];
+    assert.match(changeLabels(previous, cast), /配役未定/);
+    const continued = html.replace("<br>未定（18日〜20日）",
+      '</td></tr><tr><td class="top"></td><td>未定（18日〜20日）');
+    assert.deepEqual(parseCastPage(continued,target)[0].entries,parsed.entries);
+  }
+});
+test("pending schedules preserve raw unknown text, explicit sessions and year boundaries", () => {
+  const row = raw => ({category:"主要キャスト",role:"主人公",actor:"",raw});
+  const cast = raw => normalizeSheet({...sheet, entries:[row(raw)]}).entries[0];
+  assert.deepEqual(cast("未定（9日（夜））").slots, [{date:"2026-12-09",session:"夜"}]);
+  for (const raw of ["未定（9日、調整中）","未定（15日）","未定（7日（火））"]) {
+    assert.equal(cast(raw).raw,raw);
+    assert.deepEqual(cast(raw).slots,[]);
+  }
+  const rollover = normalizeSheet({...sheet, starts:"2026-12-28",ends:"2027-01-03",entries:[row("未定（12月31日〜1月2日）")]});
+  assert.deepEqual(rollover.entries[0].slots.map(s=>s.date),["2026-12-31","2027-01-01","2027-01-02"]);
+  assert.throws(()=>normalizeSheet({...sheet,kind:"actual",starts,ends:starts,entries:[row("未定（7日）")]}));
+  assert.throws(()=>normalizeSheet({...sheet,entries:[{...row("未定（7日）"),role:""}]}));
+});
+for(const oldDefaults of [false,true]) test("dated pending casts survive persistence, diff, duplicate import and resolution ("+oldDefaults+")",async()=>{
+ const db=new PGlite();
+ try {
+  await db.exec("create role anon; create role authenticated; create role service_role bypassrls; grant usage on schema public to anon,authenticated,service_role");
+  if(oldDefaults)await db.exec("alter default privileges in schema public grant all on tables to anon,authenticated,service_role");
+  for(const sql of [migration,favoriteMigration,repairMigration,orderMigration,alertsMigration])await db.exec(sql);
+  await db.exec("set role service_role");
+  const scalar=async(sql,args=[])=>Object.values((await db.query(sql,args)).rows[0])[0];
+  const actor=(actor,raw)=>({category:"主要キャスト",role:"主人公",actor,raw});
+  const save=async(entries)=>{
+   const id=await scalar("select wc_begin('manual')");
+   await db.query("update wc_runs set target_count=1,alert_scope='weekly' where id=$1",[id]);
+   const s=normalizeSheet({...sheet,starts:"2026-12-14",ends:"2026-12-20",entries});
+   await db.query("select wc_record($1,$2)",[id,JSON.stringify(s)]);
+   await db.query("update wc_runs set finished_at=now() where id=$1",[id]);
+  };
+  await save([actor("町島 智子","（16日〜20日）")]);
+  const mixed=[actor("町島 智子","（16日）"),actor("荒巻 くるみ","（17日）"),actor("","未定（18日〜20日）")];
+  await save(mixed);
+  const before=await scalar("select count(*)::int from wc_versions");
+  assert.equal(before,2);
+  assert.equal(await scalar("select count(*)::int from wc_alerts"),1);
+  assert.equal(await scalar("select changes->0->'after'->2->>'raw' from wc_alerts"),"未定（18日〜20日）");
+  assert.equal(await scalar("select count(*)::int from wc_search where actor='' and day='2026-12-18'"),1);
+  await save([...mixed].reverse());
+  assert.equal(await scalar("select count(*)::int from wc_versions"),before);
+  assert.equal(await scalar("select count(*)::int from wc_alerts"),1);
+  await save([mixed[0],mixed[1],actor("新出演者","（18日〜20日）")]);
+  assert.equal(await scalar("select count(*)::int from wc_versions"),3);
+  assert.equal(await scalar("select count(*)::int from wc_alerts"),2);
+  assert.equal(await scalar("select count(*)::int from wc_changes"),2);
+  assert.equal(await scalar("select count(*)::int from wc_versions where entries @> $1::jsonb",[JSON.stringify([{actor:"",raw:"未定（18日〜20日）"}])]),1);
+ }finally{await db.close()}
 });

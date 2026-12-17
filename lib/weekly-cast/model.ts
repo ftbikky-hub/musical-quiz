@@ -160,7 +160,8 @@ export function normalizeSheet(input: unknown): CastSheet {
     const raw = (row.raw ?? "") as string;
     const label = dateLabel(raw);
     const role = value(row, "role", false);
-    const pending = kind === "weekly" && role !== "" && raw === "未定";
+    const pending = kind === "weekly" && role !== "" &&
+      /^未定(?:\s*[（(][\s\S]*[）)])?$/u.test(raw.trim());
     return {
       category: value(row, "category"),
       role,
@@ -174,7 +175,7 @@ export function normalizeSheet(input: unknown): CastSheet {
                 session: (label[0] || null) as Slot["session"],
               },
             ]
-          : parseSlots(raw, starts, ends),
+          : parseSlots(pending ? raw.trim().replace(/^未定\s*/u, "") : raw, starts, ends),
     };
   });
   if (new Set(entries.map((e) => JSON.stringify(e))).size !== entries.length)
@@ -232,4 +233,16 @@ export function changeLabels(before: Entry[], after: Entry[]) {
       labels.push("時間帯変更");
   }
   return [...new Set(labels.length ? labels : ["出演表記変更"])].join("・");
+}
+
+/** Known dates and unknown performers are independent facts. Never promote a
+ * dated pending row to a confirmed performer, or infer unspecified sessions. */
+export function castForDate(entries: Entry[], date: string, session = "") {
+  const onDate = (e: Entry) => e.slots.some(s => s.date === date && (!session || s.session === session));
+  return {
+    confirmed: entries.filter(e => !!e.actor && onDate(e)),
+    pending: entries.filter(e => !e.actor && onDate(e)),
+    uncertain: entries.filter(e => !e.slots.length ||
+      (!!session && e.slots.some(s => s.date === date && !s.session))),
+  };
 }

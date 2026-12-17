@@ -109,7 +109,8 @@ function entriesFromBox($: CheerioAPI, box: ReturnType<CheerioAPI>) {
       .filter(Boolean);
   };
   const entry = (line: string, category: string, role: string) => {
-    if (line === "未定" && role) return { category, role, actor: "", raw: line };
+    if (role && /^未定(?:\s*[（(][\s\S]*[）)])?$/u.test(line))
+      return { category, role, actor: "", raw: line };
     const fields = line.match(/^([^（(）)]+?)(?:\s*([（(][\s\S]*[）)]))?$/u);
     if (
       !fields ||

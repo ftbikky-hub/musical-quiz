@@ -18,4 +18,4 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node scripts/cast-structure-diagnostic.ts
         env:
-          SHIKI_CAST_SOURCE_REVIEWED: ${{ secrets.SHIKI_CAST_SOURCE_REVIEWED }}
+          SHIKI_CAST_SOURCE_REVIEWED: ${{ vars.SHIKI_CAST_SOURCE_REVIEWED }}
