@@ -1,3 +1,4 @@
+import { verifySavedCast } from "@/lib/weekly-cast/verify";
 import { readDatabase } from "@/lib/weekly-cast/owner";
 import { castCronAuthorized } from "@/lib/weekly-cast/cron-auth";
 import { dueCastScope } from "@/lib/weekly-cast/schedule";
@@ -26,7 +27,7 @@ export async function POST(request:Request) {
   if(setting.error || !setting.data)return new Response(null,{status:503,headers});
   const scope= !setting.data.enabled ? null : requested==="auto" ? due : requested as "weekly"|"actual"|"both";
   if(!scope)return Response.json({status:"not-due"},{headers});
-  try{await runCast(db,requested==="auto"?"scheduled":"manual",undefined,scope)}
+  try{await runCast(db,requested==="auto"?"scheduled":"manual",undefined,scope,{afterSave:sheet=>verifySavedCast(db,sheet)})}
   finally{await flushCastPush(db)}
   return Response.json({status:"complete",scope},{headers});
  }catch{

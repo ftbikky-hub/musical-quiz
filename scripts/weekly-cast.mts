@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { isDeepStrictEqual } from "node:util";
+import { verifySavedCast } from "../lib/weekly-cast/verify.ts";
 import { runCast } from "../lib/weekly-cast/run.ts";
 import { flushCastPush } from "../lib/weekly-cast/push.ts";
 import { dueCastScope } from "../lib/weekly-cast/schedule.ts";
@@ -22,15 +22,7 @@ if (process.env.SHIKI_CAST_SOURCE_REVIEWED !== "true") {
       await runCast(db, "scheduled", undefined, scope, {
         report: console.log,
         afterSave: process.env.SHIKI_CAST_VERIFY === "true" ? async (sheet) => {
-          const { data: saved, error } = await db.from("wc_current")
-            .select("entries,ends,period_raw,updated_raw,url,theater")
-            .eq("kind", sheet.kind).eq("starts", sheet.starts)
-            .eq("work", sheet.work).eq("performance", sheet.performance).eq("city", sheet.city)
-            .single();
-          if (error || !saved || saved.ends !== sheet.ends || saved.url !== sheet.url ||
-              saved.period_raw !== sheet.periodRaw || saved.updated_raw !== sheet.updatedRaw ||
-              saved.theater !== sheet.theater || !isDeepStrictEqual(saved.entries, sheet.entries))
-            throw new Error(`公式掲載と保存内容が一致しません（${sheet.performance}）`);
+          await verifySavedCast(db, sheet);
           console.log(`公式掲載との保存照合 一致 ${sheet.kind} ${sheet.starts} ${sheet.performance}`);
         } : undefined,
       });
