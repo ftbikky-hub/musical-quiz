@@ -60,6 +60,7 @@ export async function flushCastPush(db: SupabaseClient, send = sendCastPush) {
     const delivery = claimed.data;
     if (!delivery) break;
     let outcome = "sent";
+    let stopGateway = false;
     let diagnostics: Record<string, unknown>;
     try {
       const response = await send(delivery, config, {
@@ -74,6 +75,7 @@ export async function flushCastPush(db: SupabaseClient, send = sendCastPush) {
       outcome = "failed";
       failed++;
       diagnostics = pushFailure(e);
+      stopGateway = e instanceof WebPushError && [401,403,429,503].includes(e.statusCode);
       // Soft-disable invalid endpoints: cascade deletion would erase the audit.
       if (e instanceof WebPushError && [404, 410].includes(e.statusCode)) {
         const stopped = await db.from("wc_push_subscriptions")
@@ -84,6 +86,7 @@ export async function flushCastPush(db: SupabaseClient, send = sendCastPush) {
     const saved = await db.from("wc_push_deliveries").update({ outcome, ...diagnostics })
       .eq("alert_id", delivery.alert_id).eq("subscription_id", delivery.subscription_id);
     if (saved.error) throw new Error("配信結果を保存できません");
+    if (stopGateway) break;
   }
   console.log(`Web Push: ゲートウェイ受付 ${sent}、失敗 ${failed}（端末表示は受信記録で確認）`);
 }
@@ -120,6 +123,6 @@ export function pushFailure(error: unknown) {
     };
   }
   const code=error && typeof error==="object" && "code" in error ? String(error.code):"";
-  const safe=["ETIMEDOUT","ECONNRESET","ECONNREFUSED","ENOTFOUND","EAI_AGAIN"].includes(code)?code:"TRANSPORT_ERROR";
+  const safe=/^[A-Z][A-Z0-9_]{1,63}$/.test(code)?code:"TRANSPORT_ERROR";
   return {gateway_status:null,error_code:safe,error_detail:"Transport failure; gateway acceptance is unknown. Automatic resend suppressed.",retry_after:null};
 }

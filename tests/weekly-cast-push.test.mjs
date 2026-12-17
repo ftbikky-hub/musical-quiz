@@ -122,3 +122,15 @@ for(const oldDefaults of [false,true])test("audit migration preserves ACLs, scop
  assert.equal(await scalar("select count(*)::int from wc_push_deliveries"),2);
  }finally{await db.close()}
 });
+
+test("rate limit records the failure and stops the flush without claiming further deliveries",async()=>{
+ let calls=0,sends=0;const writes=[];
+ const delivery={alert_id:alertId,subscription_id:subscriptionId,work:"作品",kind:"weekly",endpoint:"https://web.push.apple.com/a",keys:{}};
+ const db={rpc:()=>({maybeSingle:async()=>{calls++;return {data:delivery}}}),
+  from:table=>({select:()=>({maybeSingle:async()=>({data:config})}),
+   update:value=>{writes.push({table,value});const q={eq:()=>q,then:r=>Promise.resolve(r({error:null}))};return q}})};
+ await flushCastPush(db,async()=>{sends++;throw new WebPushError("rate",429,{"retry-after":"3600"},'{"reason":"TooManyRequests"}',"secret")});
+ assert.equal(calls,1);assert.equal(sends,1);
+ assert.equal(writes[0].value.error_code,"TooManyRequests");
+ assert.equal(writes[0].value.retry_after,"3600");
+});
