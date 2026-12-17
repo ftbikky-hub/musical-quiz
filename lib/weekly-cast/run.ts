@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeSheet, mondayOf, shift, tokyoDay, type CastSheet } from "./model.ts";
 import { discover, INDEX, officialReader, parseCastPage } from "./source.ts";
 import { parseCapturedCastPage } from "./capture.ts";
+import { classifyCastFailure } from "./reliability.ts";
 
 type CastImport = string | { html: string; url?: string };
 export type CastScope = "weekly" | "actual" | "both";
@@ -19,12 +20,6 @@ export function validatePublishedPeriod(sheet: CastSheet, today: string) {
   );
 }
 
-function failureKind(error: string) {
-  if (/HTTP (3\d\d|401|403|429)\b|robots\.txt/.test(error)) return "stop";
-  if (/HTTP 5\d\d\b|fetch failed|timeout|aborted/i.test(error)) return "temporary";
-  return "individual";
-}
-
 export async function runCast(
   db: SupabaseClient,
   mode: "scheduled" | "manual" | "import",
@@ -38,6 +33,12 @@ export async function runCast(
   if (beginError) throw new Error(beginError.message);
   if (!id) return;
   let failure: string | null = null;
+  async function stopAfterDenial(reason: string) {
+    if (mode === "import" || classifyCastFailure(reason) !== "stop") return;
+    const stopped = await db.from("wc_settings").update({ enabled: false }).eq("singleton", true);
+    if (stopped.error) throw new Error(reason + " / 自動取得の停止を保存できません");
+    options.report?.("アクセス拒否・制限のため自動取得を停止しました。所有者による確認が必要です。");
+  }
   async function targetCount(n: number) {
     const { error } = await db
       .from("wc_runs")
@@ -98,8 +99,9 @@ export async function runCast(
             .from("wc_observations")
             .insert({ run_id: id, url: target.url, error: reason });
           if (error) throw new Error("取得エラーを記録できません");
-          failure = "一部の公演を取得できませんでした";
-          const type = failureKind(reason);
+          failure = "一部の公演を取得できませんでした（" + reason + "）";
+          const type = classifyCastFailure(reason);
+          await stopAfterDenial(reason);
           consecutiveTemporaryFailures = type === "temporary" ? consecutiveTemporaryFailures + 1 : 0;
           if (type === "stop" || consecutiveTemporaryFailures >= 2)
             break;
@@ -108,6 +110,7 @@ export async function runCast(
     }
   } catch (e) {
     failure = message(e);
+    try { await stopAfterDenial(failure); } catch (pauseError) { failure = message(pauseError); }
   }
   const { error } = await db
     .from("wc_runs")

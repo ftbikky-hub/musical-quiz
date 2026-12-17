@@ -160,7 +160,8 @@ export function normalizeSheet(input: unknown): CastSheet {
     const raw = (row.raw ?? "") as string;
     const label = dateLabel(raw);
     const role = value(row, "role", false);
-    const pending = kind === "weekly" && role !== "" && raw === "未定";
+    const pending = kind === "weekly" && role !== "" &&
+      /^未定(?:\s*[（(][\s\S]*[）)])?$/u.test(raw.trim());
     return {
       category: value(row, "category"),
       role,
@@ -174,7 +175,7 @@ export function normalizeSheet(input: unknown): CastSheet {
                 session: (label[0] || null) as Slot["session"],
               },
             ]
-          : parseSlots(raw, starts, ends),
+          : parseSlots(pending ? raw.trim().replace(/^未定\s*/u, "") : raw, starts, ends),
     };
   });
   if (new Set(entries.map((e) => JSON.stringify(e))).size !== entries.length)
@@ -198,18 +199,21 @@ export function normalizeSheet(input: unknown): CastSheet {
 export function changeLabels(before: Entry[], after: Entry[]) {
   const wasPending = before.some((x) => !x.actor);
   const isPending = after.some((x) => !x.actor);
-  if (wasPending && !isPending && after.length) return "配役確定";
-  if (!wasPending && isPending) return "配役未定";
-  const oldNames = new Set(before.map((x) => x.actor)),
-    newNames = new Set(after.map((x) => x.actor));
+  const labels = [];
+  if (wasPending && !isPending && after.length) labels.push("配役確定");
+  if (!wasPending && isPending) labels.push("配役未定");
+  const oldNames = new Set(before.map((x) => x.actor).filter(Boolean)),
+    newNames = new Set(after.map((x) => x.actor).filter(Boolean));
   const removed = [...oldNames].some((x) => !newNames.has(x)),
     added = [...newNames].some((x) => !oldNames.has(x));
-  const labels = [];
+  const onlyResolution = wasPending && !isPending && !oldNames.size;
+  const onlyPending = !wasPending && isPending && !newNames.size;
   if (added && removed) labels.push("キャスト交代");
-  else if (added) labels.push("キャスト追加");
-  else if (removed) labels.push("キャスト削除");
-  for (const actor of oldNames) {
-    if (!newNames.has(actor)) continue;
+  else if (added && !onlyResolution) labels.push("キャスト追加");
+  else if (removed && !onlyPending) labels.push("キャスト削除");
+  const shared = new Set([...oldNames].filter(actor=>newNames.has(actor)));
+  if(wasPending && isPending) shared.add("");
+  for (const actor of shared) {
     const schedule = (rows: Entry[]) =>
       rows.filter((x) => x.actor === actor).flatMap((x) => x.slots);
     const a = schedule(before),
@@ -232,4 +236,16 @@ export function changeLabels(before: Entry[], after: Entry[]) {
       labels.push("時間帯変更");
   }
   return [...new Set(labels.length ? labels : ["出演表記変更"])].join("・");
+}
+
+/** Known dates and unknown performers are independent facts. Never promote a
+ * dated pending row to a confirmed performer, or infer unspecified sessions. */
+export function castForDate(entries: Entry[], date: string, session = "") {
+  const onDate = (e: Entry) => e.slots.some(s => s.date === date && (!session || s.session === session));
+  return {
+    confirmed: entries.filter(e => !!e.actor && onDate(e)),
+    pending: entries.filter(e => !e.actor && onDate(e)),
+    uncertain: entries.filter(e => !e.slots.length ||
+      (!!session && e.slots.some(s => s.date === date && !s.session))),
+  };
 }

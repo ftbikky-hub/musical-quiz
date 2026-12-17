@@ -85,17 +85,14 @@ function dayFromLabel(value: string, pattern: RegExp) {
 function entriesFromBox($: CheerioAPI, box: ReturnType<CheerioAPI>) {
   const outer = box.children("table");
   const rows = outer.children("tbody").children("tr");
-  const first = rows.first();
   const castTables = outer.find("table.inTable");
   if (
     box.length !== 1 ||
     outer.length !== 1 ||
-    !castTables.length ||
-    first.children().length !== 1 ||
-    first.children("td").children("table.inTable").length !== 1 ||
+    !rows.length ||
     box.find("table").length !== castTables.length + 1
   )
-    throw new Error("公演の配役表を確認できません");
+    throw new Error("公演の配役表を確認できません（外表 " + outer.length + "、配役表 " + castTables.length + "、全表 " + box.find("table").length + "）");
 
   const lines = (cell: ReturnType<CheerioAPI>) => {
     const copy = cell.clone();
@@ -109,7 +106,8 @@ function entriesFromBox($: CheerioAPI, box: ReturnType<CheerioAPI>) {
       .filter(Boolean);
   };
   const entry = (line: string, category: string, role: string) => {
-    if (line === "未定" && role) return { category, role, actor: "", raw: line };
+    if (role && /^未定(?:\s*[（(][\s\S]*[）)])?$/u.test(line))
+      return { category, role, actor: "", raw: line };
     const fields = line.match(/^([^（(）)]+?)(?:\s*([（(][\s\S]*[）)]))?$/u);
     if (
       !fields ||
@@ -153,6 +151,12 @@ function entriesFromBox($: CheerioAPI, box: ReturnType<CheerioAPI>) {
       throw new Error("出演者区分の行構造が未対応です");
     const nestedTables = $(row).find("table.inTable");
     if (nestedTables.length) {
+      // Accept more than one role table in the same row, but never silently
+      // discard date/session labels or a mixed performer category beside it.
+      const remainder = $(row).clone();
+      remainder.find("table.inTable").remove();
+      if(remainder.text().trim() || remainder.find("table").length)
+        throw new Error("配役表の周辺に未対応の出演日・区分があります");
       for (const table of nestedTables) parseRoleTable($(table));
       continue;
     }
@@ -246,8 +250,8 @@ export function parseCastPage(html: string, target: Target) {
   )
     throw new Error("前日キャストの目次と公演詳細が一致しません");
 
-  const sheets = headingList.toArray().map((heading) =>
-    normalizeSheet({
+  const sheets = headingList.toArray().map((heading) => {
+    try { return normalizeSheet({
       ...target,
       ...productionFromHeading($(heading).text()),
       starts: day,
@@ -255,8 +259,8 @@ export function parseCastPage(html: string, target: Target) {
       periodRaw,
       updatedRaw,
       entries: entriesFromBox($, $(heading).next(".generalFormTable")),
-    }),
-  );
+    }); } catch(error) { throw new Error($(heading).text().trim()+": "+(error instanceof Error ? error.message : "配役解析失敗")); }
+  });
   if (new Set(sheets.map((sheet) => sheet.performance)).size !== sheets.length)
     throw new Error("同一公演に複数の前日配役表があります");
   return sheets;

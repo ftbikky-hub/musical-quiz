@@ -17,19 +17,26 @@ export async function POST(request: Request) {
       return new Response(null, { status: 400 });
 
     if (body.action === "status") {
-      const saved = await db.from("wc_push_subscriptions").select("audience").eq("endpoint", endpoint).maybeSingle();
-      return saved.error ? new Response(null, { status: 503 }) : Response.json(saved.data);
+      const saved = await db.from("wc_push_subscriptions").select("id,audience,disabled_at").eq("endpoint", endpoint).maybeSingle();
+      if(saved.error) return new Response(null,{status:503});
+      if(!saved.data || saved.data.disabled_at)return Response.json(null);
+      const deliveries=await db.from("wc_push_deliveries")
+        .select("attempted_at,outcome,gateway_status,error_code,error_detail,accepted_at,expires_at,received_at,displayed_at,display_error")
+        .eq("subscription_id",saved.data.id).order("attempted_at",{ascending:false,nullsFirst:false}).limit(5);
+      if(deliveries.error)return new Response(null,{status:503});
+      await db.from("wc_push_subscriptions").update({last_seen_at:new Date().toISOString()}).eq("id",saved.data.id);
+      return Response.json({...saved.data,deliveries:deliveries.data},{headers:{"Cache-Control":"no-store"}});
     }
     if (body.action === "disable") {
-      const result = await db.from("wc_push_subscriptions").delete().eq("endpoint", endpoint);
+      const result = await db.from("wc_push_subscriptions").update({disabled_at:new Date().toISOString()}).eq("endpoint", endpoint);
       return new Response(null, { status: result.error ? 503 : 204 });
     }
     if (body.action === "test") {
-      const saved = await db.from("wc_push_subscriptions").select("endpoint,keys").eq("endpoint", endpoint).maybeSingle();
+      const saved = await db.from("wc_push_subscriptions").select("endpoint,keys").eq("endpoint", endpoint).is("disabled_at",null).maybeSingle();
       if (saved.error) return new Response(null, { status: 503 });
       if (!saved.data) return new Response(null, { status: 404 });
       await sendCastPush(saved.data, await pushConfig(db), {
-        title: "キャスト変更通知", body: "この端末で通知を受け取れます。",
+        title: "キャスト変更通知", body: "通知サービスへの送信テストです。端末に表示されたことを確認してください。",
       });
       return new Response(null, { status: 204 });
     }
@@ -40,6 +47,7 @@ export async function POST(request: Request) {
       return new Response(null, { status: 400 });
     const saved = await db.from("wc_push_subscriptions").upsert({
       endpoint, keys: { p256dh, auth }, audience: body.audience, updated_at: new Date().toISOString(),
+      disabled_at:null,last_seen_at:new Date().toISOString(),
     }, { onConflict: "endpoint" });
     return new Response(null, { status: saved.error ? 503 : 204 });
   } catch {

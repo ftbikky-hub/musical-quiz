@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { CurrentSheet, Entry } from "@/lib/weekly-cast/model";
+import { castForDate, type CurrentSheet, type Entry } from "@/lib/weekly-cast/model";
 import styles from "./weekly.module.css";
 
 export type Params = Record<string, string>;
@@ -102,14 +102,7 @@ export function Card({ s }: { s: CurrentSheet }) {
 export function Detail({ s, q }: { s: CurrentSheet; q: Params }) {
   const day = q.day || "",
     session = q.session || "";
-  const matches = s.entries.filter((e) =>
-    e.slots.some((x) => x.date === day && (!session || x.session === session)),
-  );
-  const uncertain = s.entries.filter(
-    (e) =>
-      !e.slots.length ||
-      (!!session && e.slots.some((x) => x.date === day && !x.session)),
-  );
+  const { confirmed: matches, pending, uncertain } = castForDate(s.entries, day, session);
   return (
     <article className={styles.card}>
       <Link href={url({ week: s.starts })}>← 週間キャスト</Link>
@@ -155,6 +148,7 @@ export function Detail({ s, q }: { s: CurrentSheet; q: Params }) {
           ) : (
             <p>該当する確定情報はありません。</p>
           )}
+          {pending.length > 0 && <section><h3>配役未定（指定日は掲載あり）</h3><CastList entries={pending} /></section>}
           {uncertain.length > 0 && (
             <details open>
               <summary>出演日・時間帯が未確認（{uncertain.length}）</summary>
