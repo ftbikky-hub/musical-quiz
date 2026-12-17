@@ -15,11 +15,17 @@ async function pushRequest(body: object) {
   return response;
 }
 
+type DeliveryAudit = {
+  attempted_at: string | null; gateway_status: number | null;
+  error_code: string | null; received_at: string | null; displayed_at: string | null;
+};
 export function PushSettings({ publicKey }: { publicKey: string }) {
   const [audience, setAudience] = useState("favorites");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [enabled, setEnabled] = useState(false);
+  const [deviceId, setDeviceId] = useState("");
+  const [deliveries, setDeliveries] = useState<DeliveryAudit[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -33,6 +39,8 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
         if (active && saved) {
           setAudience(saved.audience);
           setEnabled(true);
+          setDeviceId(saved.id.slice(0,8));
+          setDeliveries(saved.deliveries ?? []);
         }
       } catch {
         // The subscribe and test buttons report request errors to the owner.
@@ -67,7 +75,7 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
           await subscription.unsubscribe();
           setEnabled(false);
         }
-        setMessage(action === "disable" ? "この端末の通知を停止しました。" : "テスト通知を送信しました。");
+        setMessage(action === "disable" ? "この端末の通知を停止しました。" : "通知サービスがテストを受け付けました。iPhoneの表示を確認してください。");
       } else {
         setMessage("この端末は通知を登録していません。");
       }
@@ -94,6 +102,16 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
         <button disabled={busy || !enabled} onClick={() => void update("disable")}>この端末の通知を停止</button>
       </div>
       <p role="status">{message}</p>
+      {deviceId && <p>この端末の登録ID：{deviceId} ／ 端末受信の記録はページを開き直すと更新されます。</p>}
+      <details><summary>最近の配信記録（この端末）</summary>
+        <p>受付はApple等の通知サービスの応答です。表示処理完了はOSへの表示要求の成功を示し、実際に読まれたことを保証しません。旧通知には受信記録がありません。</p>
+        {deliveries.length ? <ul>{deliveries.map((d,i)=><li key={i}>
+          {d.attempted_at ? new Date(d.attempted_at).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"}):"未送信"}：
+          {d.error_code ? "送信失敗 "+d.error_code : d.gateway_status ? "通知サービス受付 HTTP "+d.gateway_status : "旧記録（詳細未記録）"}
+          {" ／ "}{d.received_at ? "端末受信あり":"端末受信未確認"}
+          {" ／ "}{d.displayed_at ? "表示処理完了":"表示未確認"}
+        </li>)}</ul>:<p>配信記録はありません。</p>}
+      </details>
     </section>
   );
 }

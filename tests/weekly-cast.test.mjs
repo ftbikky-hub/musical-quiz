@@ -1087,8 +1087,8 @@ for(const oldDefaults of [false,true]) test("dated pending casts survive persist
   const scalar=async(sql,args=[])=>Object.values((await db.query(sql,args)).rows[0])[0];
   const actor=(actor,raw)=>({category:"主要キャスト",role:"主人公",actor,raw});
   const save=async(entries)=>{
-   const id=await scalar("select wc_begin('manual')");
-   await db.query("update wc_runs set target_count=1,alert_scope='weekly' where id=$1",[id]);
+   const id=await scalar("select wc_begin('import')");
+   await db.query("update wc_runs set mode='manual',target_count=1,alert_scope='weekly' where id=$1",[id]);
    const s=normalizeSheet({...sheet,starts:"2026-12-14",ends:"2026-12-20",entries});
    await db.query("select wc_record($1,$2)",[id,JSON.stringify(s)]);
    await db.query("update wc_runs set finished_at=now() where id=$1",[id]);
@@ -1110,4 +1110,19 @@ for(const oldDefaults of [false,true]) test("dated pending casts survive persist
   assert.equal(await scalar("select count(*)::int from wc_changes"),2);
   assert.equal(await scalar("select count(*)::int from wc_versions where entries @> $1::jsonb",[JSON.stringify([{actor:"",raw:"未定（18日〜20日）"}])]),1);
  }finally{await db.close()}
+});
+
+test("role-free ensembles and parallel role tables use validated structure, never discard unknown labels",()=>{
+ const rolefree=previousMarkup.replace(/<table class="inTable">[\s\S]*?<\/table>/,"");
+ // An empty layout row left by the source is not an ensemble and stays an error.
+ assert.throws(()=>parseCastPage(rolefree,previousTarget),/出演者区分/);
+ const ensembles=previousMarkup.replace(/<tr><td colspan="2">\s*<table class="inTable">[\s\S]*?<\/table><\/td><\/tr>/,"");
+ const sheets=parseCastPage(ensembles,previousTarget);
+ assert.equal(sheets[0].entries.length,4);
+ assert.equal(sheets[0].entries[0].category,"男性アンサンブル");
+ const parallel=markup.replace(
+  '<td colspan="2">\\n  <table class="inTable">',
+  '<td><table class="inTable"><tr><td class="top">別役</td><td>別俳優</td></tr></table></td><td><table class="inTable">');
+ assert.ok(parseCastPage(parallel,target)[0].entries.some(e=>e.actor==="別俳優"));
+ assert.throws(()=>parseCastPage(parallel.replace(">別役</td>",">別役</td>").replace("</table></td><td>","</table>（夜公演）</td><td>"),target),/周辺/);
 });

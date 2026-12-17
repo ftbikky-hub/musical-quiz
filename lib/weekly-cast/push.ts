@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { generateVAPIDKeys, sendNotification, WebPushError, type PushSubscription } from "web-push";
 
@@ -30,20 +31,21 @@ export async function pushConfig(db: SupabaseClient) {
 export function sendCastPush(
   subscription: PushSubscription,
   config: { public_key: string; private_key: string },
-  payload: { title: string; body: string; id?: string },
+  payload: { title: string; body: string; id?: string; receipt?: PushReceipt },
+  transport = sendNotification,
 ) {
   if (!isPushEndpoint(subscription.endpoint)) throw new Error("通知先が無効です");
-  return sendNotification(subscription, JSON.stringify(payload), {
+  return transport(subscription, JSON.stringify(payload), {
     vapidDetails: {
       subject: "https://musical-quiz-delta.vercel.app/cast/weekly",
       publicKey: config.public_key, privateKey: config.private_key,
     },
-    TTL: 3600, timeout: 8000, urgency: "normal",
+    TTL: 86400, timeout: 8000, urgency: "normal",
     ...(payload.id && { topic: payload.id.replaceAll("-", "") }),
   });
 }
 
-export async function flushCastPush(db: SupabaseClient) {
+export async function flushCastPush(db: SupabaseClient, send = sendCastPush) {
   const config = await pushConfig(db);
   let sent = 0;
   let failed = 0;
@@ -58,24 +60,66 @@ export async function flushCastPush(db: SupabaseClient) {
     const delivery = claimed.data;
     if (!delivery) break;
     let outcome = "sent";
+    let diagnostics: Record<string, unknown>;
     try {
-      await sendCastPush(delivery, config, {
+      const response = await send(delivery, config, {
         id: delivery.alert_id,
+        receipt: makePushReceipt(delivery.alert_id, delivery.subscription_id, config.private_key),
         title: delivery.work.slice(0, 100),
         body: delivery.kind === "actual" ? "前日キャストの掲載内容が更新されました" : "週間予定キャストに変更があります",
       });
+      diagnostics = { gateway_status: response.statusCode, accepted_at: new Date().toISOString() };
       sent++;
     } catch (e) {
       outcome = "failed";
       failed++;
+      diagnostics = pushFailure(e);
+      // Soft-disable invalid endpoints: cascade deletion would erase the audit.
       if (e instanceof WebPushError && [404, 410].includes(e.statusCode)) {
-        const removed = await db.from("wc_push_subscriptions").delete().eq("id", delivery.subscription_id);
-        if (!removed.error) continue;
+        const stopped = await db.from("wc_push_subscriptions")
+          .update({ disabled_at: new Date().toISOString() }).eq("id", delivery.subscription_id);
+        if (stopped.error) throw new Error("失効した通知先を停止できません");
       }
     }
-    const saved = await db.from("wc_push_deliveries").update({ outcome })
+    const saved = await db.from("wc_push_deliveries").update({ outcome, ...diagnostics })
       .eq("alert_id", delivery.alert_id).eq("subscription_id", delivery.subscription_id);
     if (saved.error) throw new Error("配信結果を保存できません");
   }
-  console.log(`Web Push: 送信 ${sent}、失敗 ${failed}`);
+  console.log(`Web Push: ゲートウェイ受付 ${sent}、失敗 ${failed}（端末表示は受信記録で確認）`);
+}
+
+export type PushReceipt = { alertId: string; subscriptionId: string; token: string };
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export function makePushReceipt(alertId: string, subscriptionId: string, key: string): PushReceipt {
+  const token = createHmac("sha256",key).update("cast-receipt-v1:"+alertId+":"+subscriptionId).digest("hex");
+  return { alertId, subscriptionId, token };
+}
+export function validPushReceipt(value: unknown, key: string): value is PushReceipt {
+  if(!value || typeof value!=="object") return false;
+  const r=value as PushReceipt;
+  if(typeof r.alertId!=="string" || !uuid.test(r.alertId) ||
+    typeof r.subscriptionId!=="string" || !uuid.test(r.subscriptionId) ||
+    typeof r.token!=="string" || !/^[a-f0-9]{64}$/.test(r.token)) return false;
+  const expected=makePushReceipt(r.alertId,r.subscriptionId,key);
+  return timingSafeEqual(Buffer.from(expected.token,"hex"),Buffer.from(r.token,"hex"));
+}
+export function pushFailure(error: unknown) {
+  if(error instanceof WebPushError) {
+    let reason="";
+    try {
+      const parsed=JSON.parse(error.body);
+      if(typeof parsed.reason==="string" && /^[a-zA-Z0-9_. -]{1,100}$/.test(parsed.reason))
+        reason=parsed.reason;
+    }catch { /* Never store arbitrary gateway bodies, URLs or credentials. */ }
+    const retry=String(error.headers?.["retry-after"]??"");
+    return {
+      gateway_status:error.statusCode,
+      error_code:reason || "HTTP_"+error.statusCode,
+      error_detail:"Push gateway returned HTTP "+error.statusCode+(reason?": "+reason:""),
+      retry_after:/^(?:\\d{1,6}|[a-zA-Z0-9,: -]{1,64})$/.test(retry)?retry:null,
+    };
+  }
+  const code=error && typeof error==="object" && "code" in error ? String(error.code):"";
+  const safe=["ETIMEDOUT","ECONNRESET","ECONNREFUSED","ENOTFOUND","EAI_AGAIN"].includes(code)?code:"TRANSPORT_ERROR";
+  return {gateway_status:null,error_code:safe,error_detail:"Transport failure; gateway acceptance is unknown. Automatic resend suppressed.",retry_after:null};
 }
