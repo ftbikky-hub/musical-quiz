@@ -88,7 +88,7 @@ for(const oldDefaults of [false,true])test("audit migration preserves ACLs, scop
  for(const path of paths)await db.exec(await readFile(new URL("../supabase/migrations/"+path+".sql",import.meta.url),"utf8"));
  const acl=async()=>JSON.stringify((await db.query("select relname,relacl::text,relrowsecurity,reloptions from pg_class where relnamespace='public'::regnamespace and relname in ('wc_push_subscriptions','wc_push_deliveries','wc_run_summary') order by relname")).rows);
  const before=await acl();
- await db.exec(await readFile(new URL("../supabase/migrations/20261217020000_weekly_cast_delivery_audit.sql",import.meta.url),"utf8"));
+ await db.exec(await readFile(new URL("../supabase/migrations/20261217021405_weekly_cast_delivery_audit.sql",import.meta.url),"utf8"));
  assert.equal(await acl(),before);
  for(const role of ["anon","authenticated"]){
   await db.exec("set role "+role);

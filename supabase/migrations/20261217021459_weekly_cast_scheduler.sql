@@ -33,5 +33,5 @@ revoke all on function public.wc_dispatch_acquisition(text) from public,anon,aut
 -- The cron job runs as its creating DB administrator. No Data API caller can dispatch it.
 select cron.schedule('private-cast-acquisition','5,35 * * * *','select public.wc_dispatch_acquisition()');
 -- Activation is an explicit deployment step, after the endpoint is live.
-update cron.job set active=false where jobname='private-cast-acquisition';
+select cron.alter_job(job_id:=(select jobid from cron.job where jobname='private-cast-acquisition'),active:=false);
 notify pgrst,'reload schema';

@@ -14,8 +14,8 @@ const manual = ['archive-cast.sql', 'archive-name-selection-read.sql',
 const reviewedMigrations = ['migrations/20261022000000_personal_plans.sql', 'migrations/20261023091936_personal_calendar_sync.sql', 'migrations/20261027065532_activity_records.sql', 'migrations/20261027093002_activity_places.sql', 'migrations/20261210025337_weekly_cast.sql', 'migrations/20261210040000_weekly_cast_favorites.sql', 'migrations/20261210110000_weekly_cast_repair.sql', 'migrations/20261210112000_weekly_cast_order_insensitive.sql'];
 const roles = ['anon', 'authenticated', 'service_role'];
 reviewedMigrations.push('migrations/20261210140800_weekly_cast_alerts.sql');
-reviewedMigrations.push('migrations/20261217020000_weekly_cast_delivery_audit.sql');
-reviewedMigrations.push('migrations/20261217021000_weekly_cast_scheduler.sql');
+reviewedMigrations.push('migrations/20261217021405_weekly_cast_delivery_audit.sql');
+reviewedMigrations.push('migrations/20261217021459_weekly_cast_scheduler.sql');
 const operations = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
 const readonly = { anon: ['SELECT'], authenticated: ['SELECT'], service_role: [] };
 const expectations = {
