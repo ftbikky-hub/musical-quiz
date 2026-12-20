@@ -32,7 +32,7 @@ function requireAdmin() {
 /** 現在選択している登録名のIDを取得する。既存の観劇記録のIDをそのまま使う。 */
 async function requireCurrentUserId(): Promise<string> {
   const member = await getCurrentJournalMember();
-  if (!member) throw new Error("登録済みのお名前を選んでください");
+  if (!member) throw new Error("ログインしてからご利用ください");
   return member.id;
 }
 

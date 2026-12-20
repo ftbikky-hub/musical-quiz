@@ -59,7 +59,7 @@ try{
  await page.locator("summary").filter({hasText:"行動記録・予定から取り込む"}).click();
  await page.locator('input[name="source"]').check();
  await page.getByRole("button",{name:"選択した候補を一括登録",exact:true}).click();
- await page.getByRole("heading",{name:"私の観劇履歴書",exact:true}).waitFor();
+ await page.locator('input[name="source"]').waitFor({state:"detached"});
  assert.equal(rows.length,3,"source imported once");
  assert.equal(await page.locator('input[name="source"]').count(),0,"linked source removed from migration candidates");
  const stranger=await browser.newContext();
