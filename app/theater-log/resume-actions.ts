@@ -24,6 +24,7 @@ export async function saveResume(form:FormData){
   const raw=text("photos_json",16000);doc.photos=JSON.parse(raw||"[]");
  }
  const result=await db.rpc("save_theater_resume",{p_user_id:userId,p_doc:doc});
+ if(result.error?.message.includes("Confirm cast"))throw new Error("公演の日時・作品・劇場を変える場合は、キャストを確認し直して確認欄にチェックしてください。");
  if(result.error)throw new Error(result.error.code==="23505"?"同じ公演の記録候補があります。既存の記録を開いて追加入力してください。":"保存できません。入力内容とDBの設定を確認してください。");
  const rows=await listResume(),row=rows.find(r=>r.id===result.data);
  if(row)try{await enrichResumeCast(row)}catch{ /* Saved manual data remains; the detail page offers retry. */ }

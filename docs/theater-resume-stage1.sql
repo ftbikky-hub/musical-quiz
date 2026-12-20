@@ -66,6 +66,12 @@ begin
     when l.performance_slot in ('matinee','soiree') and v_slot in ('matinee','soiree') then l.performance_slot=v_slot
     else true end) then raise exception 'Possible duplicate; open the existing record' using errcode='23505';end if;
  if (p_doc->>'attendance_status')='attended' and v_date>(now() at time zone 'Asia/Tokyo')::date then raise exception 'Future attendance requires confirmation after the performance';end if;
+ if v_old.id is not null and (v_old.watched_on is distinct from v_date or v_old.work_title is distinct from v_title or v_old.theater is distinct from v_theater or v_old.start_time is distinct from v_time or v_old.performance_slot is distinct from v_slot) then
+  if not (p_doc ? 'casts') and exists(select 1 from public.theater_log_casts where log_id=v_id and source_kind='manual') then
+   raise exception 'Confirm cast after changing performance';
+  end if;
+  delete from public.theater_log_casts where log_id=v_id and source_kind<>'manual';
+ end if;
  insert into public.theater_logs(id,user_id,watched_on,performance_slot,work_title,theater,start_time,category,event_kind,attendance_status,
   seat_floor,seat_row,seat_number,seat_class,seat,paid_amount,reference_amount,source_activity_id,source_plan_id)
  values(v_id,p_user_id,v_date,v_slot,v_title,v_theater,v_time,coalesce(p_doc->>'category','その他'),
@@ -96,10 +102,14 @@ begin
       or exists(select 1 from public.theater_log_photos p where p.log_id=v_id and p.storage_path=v_item->>'storage_path'))
     or position('..' in v_item->>'storage_path')>0 then raise exception 'Photo not owned';end if;
   end loop;
-  delete from public.theater_log_photos where log_id=v_id;
+  if (select count(distinct value->>'storage_path') from jsonb_array_elements(p_doc->'photos'))<>jsonb_array_length(p_doc->'photos') then raise exception 'Duplicate photo';end if;
+  delete from public.theater_log_photos p where p.log_id=v_id and not exists(select 1 from jsonb_array_elements(p_doc->'photos') x where x->>'storage_path'=p.storage_path);
+  update public.theater_log_photos p set caption=nullif(x.value->>'caption',''),sort_order=x.ordinality::int-1
+   from jsonb_array_elements(p_doc->'photos') with ordinality x where p.log_id=v_id and p.storage_path=x.value->>'storage_path';
   insert into public.theater_log_photos(log_id,storage_path,caption,sort_order)
-   select v_id,value->>'storage_path',nullif(value->>'caption',''),ordinality::int-1
-   from jsonb_array_elements(p_doc->'photos') with ordinality;
+   select v_id,x.value->>'storage_path',nullif(x.value->>'caption',''),x.ordinality::int-1
+   from jsonb_array_elements(p_doc->'photos') with ordinality x
+   where not exists(select 1 from public.theater_log_photos p where p.log_id=v_id and p.storage_path=x.value->>'storage_path');
  end if;
  return v_id;
 end;$$;

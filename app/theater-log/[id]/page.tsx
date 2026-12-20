@@ -1,5 +1,7 @@
 import Link from "next/link";
 import {notFound} from "next/navigation";
+import {deleteTheaterLog} from "../actions";
+import {DeleteTheaterLogButton} from "@/components/theater-log/DeleteTheaterLogButton";
 import {listResume,enrichResumeCast} from "@/lib/theater-resume/store";
 import {seatLabel} from "@/lib/theater-resume/model";
 import {confirmResume,refreshResumeCast} from "../resume-actions";
@@ -16,6 +18,6 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
   <div className="flex gap-4"><Link href={"/theater-log/"+id+"/edit"}>編集</Link><form action={confirmResume}><input type="hidden" name="id" value={id}/><button>観劇済みを確認</button></form><form action={refreshResumeCast}><input type="hidden" name="id" value={id}/><button>キャストを再照合</button></form></div>
   <h2 className="font-semibold">出演者</h2><p className="text-sm">週間予定・未確認の候補は実績ランキングに含みません。</p>
   {row.casts.length?<ul className="space-y-2">{row.casts.map(c=><li key={c.id} className="border-b border-violet-100 py-2"><strong>{c.role_name||"出演者"}</strong>　{c.actor_name} <small>／ {c.confirmation==="confirmed"?"確認済み":c.confirmation==="planned"?"出演予定":"候補・未確認"} ／ {c.source_kind==="manual"?"本人登録":c.source_kind==="actual"?"前日実績":c.source_kind==="history"?"過去キャスト":"週間予定"}</small></li>)}</ul>:<p>公演回・出演者を確定できていません。手動登録または再照合できます。</p>}
-  <h2 className="font-semibold">記念写真</h2><div className="grid grid-cols-2 gap-3">{row.photos.map(p=><figure key={p.id}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={"/theater-log/photo/"+p.id} alt={p.caption||"記念写真"} className="w-full rounded-xl"/><figcaption>{p.caption}</figcaption></figure>)}</div>
+  <DeleteTheaterLogButton id={id} action={deleteTheaterLog} className="text-sm text-red-700"/><h2 className="font-semibold">記念写真</h2><div className="grid grid-cols-2 gap-3">{row.photos.map(p=><figure key={p.id}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={"/theater-log/photo/"+p.id} alt={p.caption||"記念写真"} className="w-full rounded-xl"/><figcaption>{p.caption}</figcaption></figure>)}</div>
  </main>;
 }

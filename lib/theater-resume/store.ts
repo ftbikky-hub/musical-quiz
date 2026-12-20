@@ -3,7 +3,7 @@ import {supabaseAdmin} from "@/lib/supabase/admin";
 import {getCurrentJournalMember} from "@/lib/journal-members";
 import {castForPerformance,migrationCandidates,nameKey,type ResumeRecord,type ActivitySource,type PlanSource} from "./model";
 import type {CurrentSheet} from "@/lib/weekly-cast/model";
-export type ResumeRow=ResumeRecord & {seat:string|null;photos:{id:string;storage_path:string;caption:string|null}[];casts:{id:string;actor_name:string;role_name:string|null;confirmation:string;source_kind:string}[]};
+export type ResumeRow=Omit<ResumeRecord,"casts"> & {seat:string|null;photos:{id:string;storage_path:string;caption:string|null}[];casts:{id:string;actor_name:string;role_name:string|null;confirmation:string;source_kind:string}[]};
 export async function resumeStore(){
  const member=await getCurrentJournalMember();
  if(!member)throw new Error("ログインが必要です");

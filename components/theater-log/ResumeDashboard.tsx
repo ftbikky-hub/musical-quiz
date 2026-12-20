@@ -9,9 +9,10 @@ import s from "./resume.module.css";
 type Candidate=ReturnType<typeof migrationCandidates>[number];
 const statusLabels:Record<string,string>={planned:"予定",attended:"観劇済み",resale:"リセール",cancelled:"キャンセル",lost:"落選",deadline:"申込締切"};
 export function ResumeDashboard({rows,candidates,today,name,warning,initialTab}:{rows:ResumeRow[];candidates:Candidate[];today:string;name:string;warning?:string;initialTab?:string}){
- const [tab,setTab]=useState(initialTab==="stats"?"stats":"history"),[find,setFind]=useState(""),[category,setCategory]=useState(""),[state,setState]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[month,setMonth]=useState(""),[year,setYear]=useState(""),[actor,setActor]=useState("");
+ const [tab,setTab]=useState(initialTab==="stats"?"stats":"history"),[find,setFind]=useState(""),[category,setCategory]=useState(""),[state,setState]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState(""),[month,setMonth]=useState(""),[year,setYear]=useState(""),[actor,setActor]=useState(""),[workFilter,setWorkFilter]=useState(""),[venueFilter,setVenueFilter]=useState(""),[roleFilter,setRoleFilter]=useState("");
  const stats=summarize(rows,today),query=find.normalize("NFKC").toLowerCase();
- const filtered=rows.filter(r=>(!from||r.watched_on>=from)&&(!to||r.watched_on<=to)&&(!month||r.watched_on.startsWith(month))&&(!year||r.watched_on.startsWith(year))&&(!category||r.category===category)&&(!state||r.attendance_status===state)&&(!actor||r.casts.some(c=>c.confirmation==="confirmed"&&c.actor_name.replace(/\s/gu,"")===actor.replace(/\s/gu,"")))&&(!query||[r.work_title,r.theater,...r.casts.flatMap(c=>[c.actor_name,c.role_name])].some(v=>v?.normalize("NFKC").toLowerCase().includes(query))));
+ const contains=(a:string|null|undefined,b:string)=>!b||!!a?.normalize("NFKC").toLocaleLowerCase().includes(b.normalize("NFKC").toLocaleLowerCase());
+ const filtered=rows.filter(r=>contains(r.work_title,workFilter)&&contains(r.theater,venueFilter)&&(!roleFilter||r.casts.some(c=>contains(c.role_name,roleFilter)))&&(!from||r.watched_on>=from)&&(!to||r.watched_on<=to)&&(!month||r.watched_on.startsWith(month))&&(!year||r.watched_on.startsWith(year))&&(!category||r.category===category)&&(!state||r.attendance_status===state)&&(!actor||r.casts.some(c=>c.confirmation==="confirmed"&&c.actor_name.replace(/\s/gu,"").includes(actor.replace(/\s/gu,""))))&&(!query||[r.work_title,r.theater,...r.casts.flatMap(c=>[c.actor_name,c.role_name])].some(v=>v?.normalize("NFKC").toLowerCase().includes(query))));
  const future=filtered.filter(r=>r.attendance_status==="planned"&&r.watched_on>=today).sort((a,b)=>(a.watched_on+(a.start_time||"")).localeCompare(b.watched_on+(b.start_time||"")));
  const past=filtered.filter(r=>r.watched_on<=today).sort((a,b)=>(b.watched_on+(b.start_time||"")).localeCompare(a.watched_on+(a.start_time||"")));
  const recent=past.find(r=>r.attendance_status==="attended");
@@ -26,6 +27,10 @@ export function ResumeDashboard({rows,candidates,today,name,warning,initialTab}:
    <section className={s.spotlights}><div><h2>次の舞台</h2>{future[0]?card(future[0],true):<p>登録済みの次回予定はありません。</p>}</div><div><h2>最近の観劇</h2>{recent?card(recent,true):<p>観劇済みの記録はまだありません。</p>}</div></section>
    <details className={s.panel}><summary>検索・絞り込み</summary><div className={s.filters}>
     <label>作品・劇場・俳優・役名<input type="search" value={find} onChange={e=>setFind(e.target.value)}/></label>
+    <label>作品名<input value={workFilter} onChange={e=>setWorkFilter(e.target.value)}/></label>
+    <label>劇場名<input value={venueFilter} onChange={e=>setVenueFilter(e.target.value)}/></label>
+    <label>俳優名（確認済み）<input value={actor} onChange={e=>setActor(e.target.value)}/></label>
+    <label>役名<input value={roleFilter} onChange={e=>setRoleFilter(e.target.value)}/></label>
     <label>年<input type="number" min="1900" max="2199" placeholder="2026" value={year} onChange={e=>setYear(e.target.value)}/></label>
     <label>月<input type="month" value={month} onChange={e=>setMonth(e.target.value)}/></label>
     <label>開始日<input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label>終了日<input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label>
