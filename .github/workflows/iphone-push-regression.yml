@@ -1,0 +1,27 @@
+name: iPhone push regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/cast/weekly/**'
+      - 'lib/weekly-cast/**'
+      - 'public/cast-alerts-sw.js'
+      - 'tests/weekly-cast*.mjs'
+      - 'next.config.ts'
+      - '.github/workflows/iphone-push-regression.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run test:weekly-cast
+      - run: npx eslint app/cast/weekly/alert-controls.tsx app/cast/weekly/push-client.ts app/cast/weekly/push/route.ts app/cast/weekly/page.tsx lib/weekly-cast/push.ts next.config.ts
+      - run: npm run build
