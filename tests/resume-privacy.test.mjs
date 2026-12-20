@@ -35,6 +35,7 @@ async function setup(oldDefaults=false){
  insert into activity_records values('${aid}','${a}','theatre','${pid}');`);
  if(oldDefaults)await db.exec("grant all on theater_logs,theater_log_casts,theater_log_photos,theater_log_companions to anon,authenticated,service_role");
  await db.exec(await readFile(new URL("../supabase/migrations/20261220143751_theater_resume_stage1.sql",import.meta.url),"utf8"));
+ await db.exec(await readFile(new URL("../docs/theater-seats-stage2.sql",import.meta.url),"utf8"));
  return db;
 }
 const doc=(extra={})=>({watched_on:"2026-12-17",start_time:"13:30",performance_slot:"matinee",work_title:"試験作品",theater:"試験劇場",category:"劇団四季",event_kind:"musical",attendance_status:"planned",...extra});
@@ -141,5 +142,15 @@ test("verified identity binding preserves legacy IDs and refuses unrelated users
   await assert.rejects(db.query("select journal_member_for_auth($1)",[b]),/permission denied/);
   await db.exec("reset role");await db.query("select set_config('request.jwt.claim.sub',$1,false)",["00000000-0000-4000-8000-000000000088"]);await db.exec("set role authenticated");
   assert.equal((await db.query("select id from theater_logs")).rows.length,0);
+ }finally{await db.close()}
+});
+
+test("official seating layout selection is stored without changing owner or source links",async()=>{
+ const db=await setup();
+ try{
+  const id=(await db.query("select public.save_theater_resume($1,$2::jsonb) id",[a,JSON.stringify({watched_on:"2026-12-17",work_title:"アナと雪の女王",theater:"JR東日本四季劇場［春］",performance_slot:"matinee",attendance_status:"attended",seat_layout_id:"spring-frozen-40230084",seat_floor:"1",seat_row:"3",seat_number:"14"})])).rows[0].id;
+  assert.equal((await db.query("select seat_layout_id from theater_logs where id=$1",[id])).rows[0].seat_layout_id,"spring-frozen-40230084");
+  await db.query("select public.save_theater_resume($1,$2::jsonb)",[a,JSON.stringify({id,watched_on:"2026-12-17",work_title:"アナと雪の女王",theater:"JR東日本四季劇場［春］",performance_slot:"matinee",attendance_status:"attended"})]);
+  assert.equal((await db.query("select seat_layout_id from theater_logs where id=$1",[id])).rows[0].seat_layout_id,"spring-frozen-40230084","old call sites preserve the reviewed layout");
  }finally{await db.close()}
 });

@@ -110,7 +110,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    cuts=[statistics.median(xs) for xs in columns]
    rows=sorted(set(l["row"] for l in labs))
    expected=list(range(3,23 if autumn else 27)) if floor==1 else list(range(1,12 if autumn else 16))
-   if rows!=expected:raise RuntimeError("Printed row labels do not match the reviewed official figure")
+   if rows!=expected:raise RuntimeError(f"Printed row labels mismatch {source['file']} floor {floor}: {rows} expected {expected}; split {split}")
    for block in range(3):
     members=[p for p in numbered if (1 if p["center"][1]<split else 2)==floor and sum(p["center"][0]>x for x in cuts)==block]
     slopes=[]

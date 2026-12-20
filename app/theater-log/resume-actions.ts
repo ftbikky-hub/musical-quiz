@@ -3,6 +3,8 @@ import {redirect} from "next/navigation";
 import {revalidatePath} from "next/cache";
 import {resumeStore,listResume,resumeCandidates,enrichResumeCast} from "@/lib/theater-resume/store";
 import {categories,kinds,statuses,validDay,normalizeTime,money,seatLabel,nameKey} from "@/lib/theater-resume/model";
+import {seatLayouts} from "@/lib/theater-seats/layouts";
+import {matchesPerformance} from "@/lib/theater-seats/model";
 import {tokyoDay} from "@/lib/weekly-cast/model";
 export async function saveResume(form:FormData){
  const {db,userId}=await resumeStore();
@@ -15,7 +17,8 @@ export async function saveResume(form:FormData){
  const seat={seat_floor:text("seat_floor",20),seat_row:text("seat_row",20),seat_number:text("seat_number",20),seat_class:text("seat_class",30)};
  const doc:Record<string,unknown>={id,watched_on:date,start_time:normalizeTime(text("start_time")),performance_slot:slot||null,
   work_title:text("work_title"),theater:text("theater")||null,category,event_kind:kind,attendance_status:status,
-  ...seat,seat:seatLabel(seat)||text("legacy_seat"),paid_amount:money(form.get("paid_amount"))};
+  ...seat,seat:seatLabel(seat)||text("legacy_seat"),paid_amount:money(form.get("paid_amount")),seat_layout_id:text("seat_layout_id",100)||null};
+ if(doc.seat_layout_id&&!seatLayouts.some(l=>l.id===doc.seat_layout_id&&matchesPerformance(l,String(doc.work_title),String(doc.theater||""))))throw new Error("劇場と座席図の版を確認してください");
  if(!doc.work_title)throw new Error("作品名を入力してください");
  const roles=form.getAll("role_name"),actors=form.getAll("actor_name");
  if(form.get("replace_casts")==="yes")doc.casts=actors.map((actor,i)=>({actor_name:String(actor).trim(),role_name:String(roles[i]||"").trim(),sort_order:i}));

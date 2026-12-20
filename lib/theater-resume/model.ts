@@ -11,6 +11,7 @@ export type ResumeRecord = {
   theater: string | null; start_time?: string | null; category?: string;
   event_kind?: ResumeKind; attendance_status?: ResumeStatus;
   paid_amount?: number | null; reference_amount?: number | null;
+  seat_layout_id?:string|null;
   seat_floor?: string | null; seat_row?: string | null; seat_number?: string | null; seat_class?: string | null;
   source_activity_id?: string | null; source_plan_id?: string | null;
   casts?: {actor_name: string; role_name: string | null; confirmation?: string}[];
