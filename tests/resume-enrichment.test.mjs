@@ -29,3 +29,12 @@ test("historical enrichment requires exact work, theatre, date and session; a ve
   else assert.equal(fills.length,0);
  }
 });
+
+test("actual cast location annotations match only verified theatre identities",async()=>{
+ const row={id:"log",watched_on:"2026-12-19",work_title:"アナと雪の女王",theater:"JR東日本四季劇場［春］",category:"劇団四季",attendance_status:"attended",performance_slot:"matinee",casts:[],photos:[]};
+ const sheet={kind:"actual",starts:row.watched_on,ends:row.watched_on,work:row.work_title,theater:"ＪＲ東日本四季劇場［春］（浜松町・竹芝）",url:"https://www.shiki.jp/cast/",entries:[{category:"主要キャスト",role:"アナ",actor:"確認俳優",slots:[],raw:""}]};
+ assert.equal(model.castForPerformance(sheet,row)[0].confirmation,"confirmed");
+ assert.deepEqual(model.castForPerformance({...sheet,theater:"JR東日本四季劇場［秋］（浜松町・竹芝）"},row),[]);
+ assert.deepEqual(model.castForPerformance({...sheet,theater:"JR東日本四季劇場［春］（別棟）"},row),[]);
+ assert.notEqual(model.venueKey("名古屋四季劇場"),model.venueKey("MTG名古屋四季劇場［熱田］"));
+});

@@ -1,7 +1,7 @@
 import "server-only";
 import {supabaseAdmin} from "@/lib/supabase/admin";
 import {getCurrentJournalMember} from "@/lib/journal-members";
-import {castForPerformance,migrationCandidates,nameKey,type ResumeRecord,type ActivitySource,type PlanSource} from "./model";
+import {castForPerformance,migrationCandidates,nameKey,venueKey,type ResumeRecord,type ActivitySource,type PlanSource} from "./model";
 import type {CurrentSheet} from "@/lib/weekly-cast/model";
 export type ResumeRow=Omit<ResumeRecord,"casts"> & {seat:string|null;photos:{id:string;storage_path:string;caption:string|null}[];casts:{id:string;actor_name:string;role_name:string|null;confirmation:string;source_kind:string}[]};
 export async function resumeStore(){
@@ -39,7 +39,7 @@ export async function enrichResumeCast(row:ResumeRow,session?:Awaited<ReturnType
  const {db,userId}=session??await resumeStore();
  const wc=await db.from("wc_current").select("*").eq("work",row.work_title).lte("starts",row.watched_on).gte("ends",row.watched_on);
  if(wc.error)throw new Error("キャスト候補を取得できません");
- const sheets=(wc.data as CurrentSheet[]).filter(s=>nameKey(s.theater)===nameKey(row.theater!));
+ const sheets=(wc.data as CurrentSheet[]).filter(s=>venueKey(s.theater)===venueKey(row.theater!));
  const actual=sheets.filter(s=>s.kind==="actual");
  let resolved=actual.length===1?castForPerformance(actual[0],row):[];
  let automatic: {role_name:string;actors:string[];source_kind:string;confirmation:string;source_ref:string;sort_order:number}[]=resolved.map((r,i)=>({
@@ -50,7 +50,7 @@ export async function enrichResumeCast(row:ResumeRow,session?:Awaited<ReturnType
   const [works,theaters]=await Promise.all([db.from("shiki_works").select("id,title"),db.from("shiki_theaters").select("id,name")]);
   if(works.error||theaters.error)throw new Error("作品・劇場の照合に失敗しました");
   const wm=works.data.filter(w=>nameKey(w.title)===nameKey(row.work_title));
-  const tm=theaters.data.filter(t=>nameKey(t.name)===nameKey(row.theater!));
+  const tm=theaters.data.filter(t=>venueKey(t.name)===venueKey(row.theater!));
   if(wm.length===1&&tm.length===1){
    const perf=await db.from("cast_performances").select("id").eq("work_id",wm[0].id).eq("theater_id",tm[0].id).eq("performance_date",row.watched_on).eq("session",row.performance_slot==="matinee"?"マチネ":"ソワレ");
    if(perf.error)throw new Error("過去キャストの照合に失敗しました");

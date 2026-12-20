@@ -1,5 +1,5 @@
 import type {ResumeRecord} from "../theater-resume/model.ts";
-import {nameKey} from "../theater-resume/model.ts";
+import {nameKey,venueKey} from "../theater-resume/model.ts";
 export type SeatPoint=[number,number];
 export type OfficialSeat={floor:string;row:string;number:string;block:string;points:SeatPoint[]};
 export type SeatLayout={id:string;theater:string;work:string;aliases:string[];label:string;sourceUrl:string;sourcePage:string;sha256:string;checkedAt:string;viewBox:number[];rowLabels?:{floor:string;row:string;x:number;y:number}[];seats:OfficialSeat[]};
@@ -9,7 +9,7 @@ export function seatPart(value:string|null|undefined,kind:"floor"|"row"|"number"
  return s;
 }
 export function seatKey(floor:string,row:string,number:string){return [seatPart(floor,"floor"),seatPart(row,"row"),seatPart(number,"number")].join(":");}
-export function matchesTheater(layout:SeatLayout,theater:string|null|undefined){return [layout.theater,...layout.aliases].some(t=>nameKey(t)===nameKey(theater||""));}
+export function matchesTheater(layout:SeatLayout,theater:string|null|undefined){return [layout.theater,...layout.aliases].some(t=>venueKey(t)===venueKey(theater||""));}
 export function matchesPerformance(layout:SeatLayout,work:string,theater:string|null|undefined){return matchesTheater(layout,theater)&&nameKey(layout.work)===nameKey(work);}
 export function seatVisits(layout:SeatLayout,rows:(ResumeRecord&{seat_layout_id?:string|null})[],today:string){
  const valid=new Set(layout.seats.map(s=>seatKey(s.floor,s.row,s.number)));

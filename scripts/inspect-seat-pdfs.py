@@ -97,7 +97,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   gap=max(zip(ys,ys[1:]),key=lambda pair:pair[1]-pair[0]);split=sum(gap)/2
   for lab in label:lab["floor"]=1 if lab["point"][1]<split else 2
   # The official Autumn figure removes rows 1 and 2; hidden PDF label objects remain underneath its stage/legend.
-  if autumn:label=[l for l in label if l["floor"]==2 or l["row"]>=3]
+  # Keep hidden label objects for geometric alignment, but export only reviewed visible row ranges.
   # Each side block has its own real row slope. Match complete row bands to the
   # printed aisle labels; do not project a horizontal centre label onto angled seats.
   import statistics
@@ -110,8 +110,8 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
     else:columns[-1].append(x)
    if len(columns)!=2:raise RuntimeError("Expected two independently printed aisle label columns")
    cuts=[statistics.median(xs) for xs in columns]
-   rows=sorted(set(l["row"] for l in labs))
    expected=list(range(3,23 if autumn else 27)) if floor==1 else list(range(1,12 if autumn else 16))
+   rows=sorted(set(l["row"] for l in labs if l["row"] in expected))
    if rows!=expected:raise RuntimeError(f"Printed row labels mismatch {source['file']} floor {floor}: {rows} expected {expected}; split {split}")
    for block in range(3):
     members=[p for p in numbered if (1 if p["center"][1]<split else 2)==floor and sum(p["center"][0]>x for x in cuts)==block]
@@ -127,8 +127,25 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
      ordinate=p["center"][1]-slope*p["center"][0]
      if not bands or ordinate-bands[-1][-1][0]>4:bands.append([])
      bands[-1].append((ordinate,p))
-    if len(bands)!=len(rows):raise RuntimeError(f"Official row-band mismatch: floor {floor} block {block}: {len(bands)} vs {len(rows)}")
-    for row,band in zip(rows,bands):
+    if autumn:
+     # Match each existing seat band to a printed label using the actual block slope.
+     # The base PDF contains one removed front band in each side block.
+     adjacent=[l for l in labs if block==1 or abs(l["point"][0]-cuts[0 if block==0 else 1])<6]
+     labproj={r:statistics.median(l["point"][1]-slope*l["point"][0] for l in adjacent if l["row"]==r) for r in set(l["row"] for l in adjacent)}
+     bandproj=[statistics.median(p["origin"][1]-slope*p["origin"][0] for v,p in band) for band in bands]
+     offsets=[bp-min(labproj.values(),key=lambda lp:abs(bp-lp)) for bp in bandproj]
+     offset=statistics.median(offsets)
+     matched=[]
+     for bp,band in zip(bandproj,bands):
+      scores=sorted((abs(bp-lp-offset),r) for r,lp in labproj.items())
+      if scores[0][0]>3.5 or scores[1][0]-scores[0][0]<5:raise RuntimeError(f"Ambiguous official row {floor} {block}: {scores[:2]}")
+      row=scores[0][1]
+      if row in expected:matched.append((row,band))
+     if sorted(r for r,b in matched)!=expected:raise RuntimeError(f"Visible row-band mismatch {floor} {block}: {[r for r,b in matched]} vs {expected}")
+    else:
+     if len(bands)!=len(rows):raise RuntimeError(f"Official row-band mismatch: floor {floor} block {block}: {len(bands)} vs {len(rows)}")
+     matched=list(zip(rows,bands))
+    for row,band in matched:
      spread=max(v for v,p in band)-min(v for v,p in band)
      if spread>1:print("BAND_SPREAD "+json.dumps({"floor":floor,"block":block,"row":row,"spread":spread,"seats":[[p["number"],p["center"]] for v,p in band]}),flush=True)
      if spread>5.5:raise RuntimeError("Non-collinear seat band")
@@ -157,4 +174,4 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   keys=[(s["floor"],s["row"],s["number"]) for s in seats]
   counts=collections.Counter((s["floor"],s["row"]) for s in seats)
   print("EXTRACTION_CHECK "+json.dumps({"polygons":len(polygons),"numbered":len(numbered),"assigned":len(seats),"unknown":len(unknown),"unassignedGlyphs":len(unassigned),"unique":len(set(keys)),"floorGap":gap,"rowCounts":[[list(k),v] for k,v in sorted(counts.items())],"unknownExamples":unknown[:12]},ensure_ascii=False),flush=True)
-  print("EXTRACTED_SEATS "+json.dumps({"source":source,"viewBox":list(page.rect),"rowLabels":[{"floor":str(l["floor"]),"row":str(l["row"]),"x":round(l["point"][0],3),"y":round(l["point"][1],3)} for l in label],"seats":seats},ensure_ascii=False),flush=True)
+  print("EXTRACTED_SEATS "+json.dumps({"source":source,"viewBox":list(page.rect),"rowLabels":[{"floor":str(l["floor"]),"row":str(l["row"]),"x":round(l["point"][0],3),"y":round(l["point"][1],3)} for l in label if not autumn or l["floor"]==2 or l["row"]>=3],"seats":seats},ensure_ascii=False),flush=True)
