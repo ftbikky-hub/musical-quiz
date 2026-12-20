@@ -31,7 +31,7 @@ export async function pushConfig(db: SupabaseClient) {
 export function sendCastPush(
   subscription: PushSubscription,
   config: { public_key: string; private_key: string },
-  payload: { title: string; body: string; id?: string; receipt?: PushReceipt },
+  payload: { title: string; body: string; id?: string; testId?: string; receipt?: PushReceipt },
   transport = sendNotification,
 ) {
   if (!isPushEndpoint(subscription.endpoint)) throw new Error("通知先が無効です");
