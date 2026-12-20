@@ -13,7 +13,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   print("PDF_FONTS "+json.dumps({"file":source["file"],"page":i,"fonts":[[list(k),v] for k,v in fonts.items()]},ensure_ascii=False),flush=True)
   print("PDF_WORD_SAMPLE "+json.dumps({"file":source["file"],"page":i,"rect":list(page.rect),"words":words[:30]},ensure_ascii=False),flush=True)
   pix=page.get_pixmap(matrix=fitz.Matrix(1.2,1.2),alpha=False)
-  print("PDF_PREVIEW "+json.dumps({"file":source["file"],"page":i,"jpeg":base64.b64encode(pix.tobytes("jpeg",jpg_quality=78)).decode()},ensure_ascii=False),flush=True)
+  # Existing source previews are retained in the first inspection run; avoid repeated large logs.
 
  if source["file"] in ("40230084.pdf","40230065.pdf"):
   page=doc[0]
@@ -118,6 +118,25 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
      if spread>5.5:raise RuntimeError("Non-collinear seat band")
      for ordinate,poly in band:
       seats.append({"floor":str(floor),"row":str(row),"number":str(poly["number"]),"block":str(block+1),"points":[[round(x,3),round(y,3)] for x,y in poly["points"]]})
+  raster=page.get_pixmap(matrix=fitz.Matrix(4,4),colorspace=fitz.csGRAY,alpha=False)
+  pixels=raster.samples
+  def gray(x,y):
+   px=max(0,min(raster.width-1,round(x*4)));py=max(0,min(raster.height-1,round(y*4)))
+   return pixels[py*raster.stride+px]
+  visible=[];excluded=[]
+  for seat in seats:
+   pts=seat["points"];cx=sum(p[0] for p in pts)/4;cy=sum(p[1] for p in pts)/4
+   brightness=[gray(cx+(p[0]-cx)*a,cy+(p[1]-cy)*a) for p in pts for a in (.15,.35,.55)]
+   edge_hits=0
+   for a,b in zip(pts,pts[1:]+pts[:1]):
+    mx=(a[0]+b[0])/2;my=(a[1]+b[1])/2
+    # Look on both sides of the exact PDF outline to tolerate anti-aliasing.
+    if min(gray(mx+dx,my+dy) for dx in (-.25,0,.25) for dy in (-.25,0,.25))<170:edge_hits+=1
+   reason="covered_dark" if sum(v>80 for v in brightness)<3 else "covered_outline" if edge_hits<3 else None
+   if reason:excluded.append(dict(seat,reason=reason))
+   else:visible.append(seat)
+  print("VISIBILITY_CHECK "+json.dumps({"source":source["file"],"visible":len(visible),"excluded":len(excluded),"excludedBy":collections.Counter(s["reason"] for s in excluded),"examples":[{"floor":s["floor"],"row":s["row"],"number":s["number"],"reason":s["reason"]} for s in excluded[:25]]}),flush=True)
+  seats=visible
   keys=[(s["floor"],s["row"],s["number"]) for s in seats]
   counts=collections.Counter((s["floor"],s["row"]) for s in seats)
   print("EXTRACTION_CHECK "+json.dumps({"polygons":len(polygons),"numbered":len(numbered),"assigned":len(seats),"unknown":len(unknown),"unassignedGlyphs":len(unassigned),"unique":len(set(keys)),"floorGap":gap,"rowCounts":[[list(k),v] for k,v in sorted(counts.items())],"unknownExamples":unknown[:12]},ensure_ascii=False),flush=True)
