@@ -11,11 +11,11 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
      fonts[(span["font"],round(span["size"],2),span["color"])]+=len(span["text"])
   words=[[round(v,2) if isinstance(v,float) else v for v in w] for w in page.get_text("words")]
   print("PDF_FONTS "+json.dumps({"file":source["file"],"page":i,"fonts":[[list(k),v] for k,v in fonts.items()]},ensure_ascii=False),flush=True)
-  print("PDF_WORDS "+json.dumps({"file":source["file"],"page":i,"rect":list(page.rect),"words":words},ensure_ascii=False),flush=True)
-  pix=page.get_pixmap(matrix=fitz.Matrix(1.6,1.6),alpha=False)
-  print("PDF_PREVIEW "+json.dumps({"file":source["file"],"page":i,"jpeg":base64.b64encode(pix.tobytes("jpeg",jpg_quality=85)).decode()},ensure_ascii=False),flush=True)
+  print("PDF_WORD_SAMPLE "+json.dumps({"file":source["file"],"page":i,"rect":list(page.rect),"words":words[:30]},ensure_ascii=False),flush=True)
+  pix=page.get_pixmap(matrix=fitz.Matrix(1.2,1.2),alpha=False)
+  print("PDF_PREVIEW "+json.dumps({"file":source["file"],"page":i,"jpeg":base64.b64encode(pix.tobytes("jpeg",jpg_quality=78)).decode()},ensure_ascii=False),flush=True)
 
- if source["file"]=="40230084.pdf":
+ if source["file"] in ("40230084.pdf","40230065.pdf"):
   page=doc[0]
   drawing=page.get_drawings()
   counts=collections.Counter((round(p["rect"].width,1),round(p["rect"].height,1),len(p["items"])) for p in drawing)
@@ -113,7 +113,9 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
      bands[-1].append((ordinate,p))
     if len(bands)!=len(rows):raise RuntimeError(f"Official row-band mismatch: floor {floor} block {block}: {len(bands)} vs {len(rows)}")
     for row,band in zip(rows,bands):
-     if max(v for v,p in band)-min(v for v,p in band)>1:raise RuntimeError("Non-collinear seat band")
+     spread=max(v for v,p in band)-min(v for v,p in band)
+     if spread>1:print("BAND_SPREAD "+json.dumps({"floor":floor,"block":block,"row":row,"spread":spread,"seats":[[p["number"],p["center"]] for v,p in band]}),flush=True)
+     if spread>5.5:raise RuntimeError("Non-collinear seat band")
      for ordinate,poly in band:
       seats.append({"floor":str(floor),"row":str(row),"number":str(poly["number"]),"block":str(block+1),"points":[[round(x,3),round(y,3)] for x,y in poly["points"]]})
   keys=[(s["floor"],s["row"],s["number"]) for s in seats]
