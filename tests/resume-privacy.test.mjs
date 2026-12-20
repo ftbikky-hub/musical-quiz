@@ -113,3 +113,18 @@ test("forged name selection never overrides the verified Auth identity",async()=
   assert.equal(user?.id??null,valid?a:null);assert.equal(lookedUp,valid?a:null);
  }
 });
+
+test("photo captions keep existing IDs and a performance change requires manual cast reconfirmation",async()=>{
+ const db=await setup();
+ try{
+  await db.exec("set role service_role");
+  const id="00000000-0000-4000-8000-000000000099",path=a+"/"+id+"/photo.jpg";
+  await save(db,a,doc({id,casts:[{role_name:"役",actor_name:"本人確認"}],photos:[{storage_path:path,caption:"前"}]}));
+  const before=(await db.query("select id from theater_log_photos where log_id=$1",[id])).rows[0].id;
+  await save(db,a,doc({id,photos:[{storage_path:path,caption:"後"}]}));
+  const after=(await db.query("select id,caption from theater_log_photos where log_id=$1",[id])).rows[0];
+  assert.equal(after.id,before);assert.equal(after.caption,"後");
+  await assert.rejects(save(db,a,doc({id,start_time:"14:00"})),/Confirm cast/);
+  assert.equal((await db.query("select start_time from theater_logs where id=$1",[id])).rows[0].start_time,"13:30:00");
+ }finally{await db.close()}
+});
