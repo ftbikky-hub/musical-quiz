@@ -11,5 +11,5 @@ if (!supabaseUrl || !supabaseAnonKey) {
 }
 
 // ブラウザ・サーバーの公開データ用クライアント。
-// 観劇記録の名前選択は journal-members.ts のCookieで扱う。
+// 個人データは検証済みAuthセッションを共有し、サーバー側で所有者を限定する。
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);

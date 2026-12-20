@@ -1,31 +1,9 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { fetchTheaterLogById } from "@/lib/supabase/theater-log-queries";
-import { TheaterLogForm } from "@/components/theater-log/TheaterLogForm";
-
-export const revalidate = 0;
-
-export default async function EditTheaterLogPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
-  const { id } = await params;
-  const item = await fetchTheaterLogById(id);
-  if (!item) notFound();
-
-  return (
-    <div className="max-w-2xl mx-auto p-4 sm:p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-gray-900">編集</h1>
-        <Link
-          href={`/theater-log/${id}`}
-          className="text-sm text-blue-600 hover:underline"
-        >
-          &larr; 詳細に戻る
-        </Link>
-      </div>
-      <TheaterLogForm initialData={item} />
-    </div>
-  );
+import {notFound} from "next/navigation";
+import {listResume} from "@/lib/theater-resume/store";
+import {ResumeForm} from "@/components/theater-log/ResumeForm";
+export default async function Page({params}:{params:Promise<{id:string}>}){
+ const id=(await params).id,row=(await listResume()).find(r=>r.id===id);
+ if(!row)notFound();
+ return <main className="max-w-2xl mx-auto w-full p-5 space-y-5"><Link href={"/theater-log/"+id}>← 記録へ</Link><h1 className="text-2xl font-semibold">観劇履歴を編集</h1><ResumeForm initial={row}/></main>;
 }
