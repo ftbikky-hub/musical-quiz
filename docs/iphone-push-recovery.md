@@ -36,4 +36,4 @@
 ## 検証の制約
 Cloud環境はexecutor構成取得エラーで起動失敗。ローカルのNext.jsガイド/依存環境は読めず、GitHubのNext.js公式headersガイドを参照した。
 Workerの最小JavaScript動作確認では表示1回・received/displayed報告・テスト表示報告を確認。
-追加回帰テストをコミットしたが、Nodeテスト、lint、buildとiPhone実機は別途実行が必要。本番反映は未実施。
+GitHub Actions run 50613008389（実装コミット7036fc3338e470d312da14b380ff8cb60eb8242f）で npm run test:supabase、lint、Next.js build（仮の接続情報・webpack）がすべて成功。キャスト関連48テスト成功。iPhone実機の視認とバックグラウンド通知は未確認。本番反映は未実施。
