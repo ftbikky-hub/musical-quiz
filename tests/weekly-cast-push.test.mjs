@@ -68,7 +68,7 @@ test("service worker acknowledges receipt/display separately and keeps a stable 
  let fails=false;
  const context=vm.createContext({self:{addEventListener:(type,handler)=>{handlers[type]=handler},
   registration:{showNotification:async(title,options)=>{if(fails)throw Object.assign(new Error(),{name:"NotAllowedError"});shown.push(options)}}},
-  fetch:async(url,options)=>{acks.push(JSON.parse(options.body));return {}},URL,clients:{}});
+  fetch:async(url,options)=>{acks.push(JSON.parse(options.body));return {ok:true}},URL,clients:{},AbortController,setTimeout,clearTimeout});
  vm.runInContext(code,context);
  await new Promise((resolve,reject)=>handlers.push({data:{json:()=>payload},waitUntil:p=>p.then(resolve,reject)}));
  assert.deepEqual(acks.map(a=>a.stage).sort(),["displayed","received"]);
@@ -133,4 +133,72 @@ test("rate limit records the failure and stops the flush without claiming furthe
  assert.equal(calls,1);assert.equal(sends,1);
  assert.equal(writes[0].value.error_code,"TooManyRequests");
  assert.equal(writes[0].value.retry_after,"3600");
+});
+
+test("updated worker handshake and diagnostics do not delay notification display", async()=>{
+ const code=await readFile(new URL("../public/cast-alerts-sw.js",import.meta.url),"utf8");
+ const handlers={},order=[],messages=[];
+ let release;
+ const blocked=new Promise(resolve=>{release=resolve});
+ const context=vm.createContext({
+   self:{addEventListener:(type,handler)=>{handlers[type]=handler},
+     registration:{showNotification:async()=>{order.push("display")}}},
+   clients:{matchAll:async()=>[{postMessage:m=>messages.push(m)}]},
+   fetch:async()=>{order.push("ack");await blocked;return {ok:true}},
+   AbortController,setTimeout,clearTimeout,URL,
+ });
+ vm.runInContext(code,context);
+ let version;
+ handlers.message({data:{type:"CAST_PUSH_VERSION"},ports:[{postMessage:v=>{version=v.version}}]});
+ assert.equal(version,"2026-12-20.1");
+ const payload={id:alertId,testId:subscriptionId,receipt:makePushReceipt(alertId,subscriptionId,config.private_key)};
+ let complete;
+ handlers.push({data:{json:()=>payload},waitUntil:p=>{complete=p}});
+ await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(order[0],"display");
+ assert.equal(messages[0].stage,"displayed");
+ assert.equal(messages[0].testId,subscriptionId);
+ release(); await complete;
+});
+test("application key comparison and unconfirmed detection distinguish gateway acceptance from display",async()=>{
+ const {sameKey,deliveryState}=await import("../app/cast/weekly/push-client.ts");
+ assert.equal(sameKey(new Uint8Array([1,2]).buffer,new Uint8Array([1,2])),true);
+ assert.equal(sameKey(new Uint8Array([1,3]).buffer,new Uint8Array([1,2])),false);
+ assert.equal(sameKey(null,new Uint8Array([1,2])),false);
+ const now=Date.parse("2026-12-20T01:00:00Z");
+ const row={accepted_at:"2026-12-20T00:00:00Z",displayed_at:null,expires_at:"2026-12-21T00:00:00Z",display_error:null};
+ assert.equal(deliveryState(row,now),"unconfirmed");
+ assert.equal(deliveryState({...row,displayed_at:row.accepted_at},now),"displayed");
+ assert.equal(deliveryState({...row,accepted_at:null},now),"not-accepted");
+ assert.equal(deliveryState({...row,display_error:"NotAllowedError"},now),"display-failed");
+ assert.equal(deliveryState({...row,expires_at:row.accepted_at},now),"expired-unconfirmed");
+ assert.equal(deliveryState(row,Date.parse(row.accepted_at)+1000),"waiting");
+});
+
+test("failed receipt HTTP response is persisted and replayed on the next foreground handshake",async()=>{
+ const code=await readFile(new URL("../public/cast-alerts-sw.js",import.meta.url),"utf8");
+ const handlers={},rows=new Map(),sent=[];let ok=false,shows=0;
+ const indexedDB={open:()=>{
+   const request={result:{close(){},transaction:()=>{
+     const tx={objectStore:()=>({
+       put:row=>rows.set(row.id,row),delete:id=>rows.delete(id),
+       getAll:()=>{const all={};queueMicrotask(()=>{all.result=[...rows.values()];all.onsuccess()});return all},
+     })};
+     setTimeout(()=>tx.oncomplete(),0);return tx;
+   }}};
+   queueMicrotask(()=>request.onsuccess());return request;
+ }};
+ const context=vm.createContext({
+   self:{addEventListener:(t,h)=>{handlers[t]=h},registration:{showNotification:async()=>{shows++}}},
+   clients:{matchAll:async()=>[]},indexedDB,AbortController,setTimeout,clearTimeout,
+   fetch:async(_,options)=>{sent.push(JSON.parse(options.body));return {ok}},
+ });
+ vm.runInContext(code,context);
+ const payload={id:alertId,receipt:makePushReceipt(alertId,subscriptionId,config.private_key)};
+ let complete;handlers.push({data:{json:()=>payload},waitUntil:p=>{complete=p}});await complete;
+ assert.equal(shows,1);assert.equal(rows.size,2);
+ ok=true;
+ handlers.message({data:{type:"FLUSH_CAST_RECEIPTS"},waitUntil:p=>{complete=p}});await complete;
+ assert.equal(rows.size,0);assert.equal(shows,1);
+ assert.equal(sent.length,4);
 });
