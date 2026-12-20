@@ -35,7 +35,7 @@ export async function saveResume(form:FormData){
 }
 export async function importResume(form:FormData){
  const ids=form.getAll("source").map(String);if(!ids.length||ids.length>100)throw new Error("取り込む候補を選んでください");
- const {db,userId}=await resumeStore(),rows=await listResume();
+ const session=await resumeStore(),{db,userId}=session,rows=await listResume(),imported=new Set<string>();
  const candidates=await resumeCandidates(rows,tokyoDay());
  const works=await db.from("shiki_works").select("title");if(works.error)throw new Error("作品を確認できません");
  const shiki=new Set(works.data.map(w=>nameKey(w.title)));
@@ -47,8 +47,13 @@ export async function importResume(form:FormData){
    source_activity_id:candidate.source==="activity"?candidate.sourceId:null,source_plan_id:candidate.sourcePlanId};
   const result=await db.rpc("save_theater_resume",{p_user_id:userId,p_doc:doc});
   if(result.error)throw new Error(result.error.code==="23505"?"同日の記録との重複候補があります。登録済みの記録を確認してください。完了分は再登録されません。":"取り込みを完了できませんでした。完了分は再登録されません。");
+  if(doc.category==="劇団四季")imported.add(result.data);
  }
- revalidatePath("/theater-log");redirect("/theater-log");
+ let failed=false;
+ if(imported.size)for(const row of (await listResume()).filter(r=>imported.has(r.id))){
+  try{await enrichResumeCast(row,session)}catch{failed=true}
+ }
+ revalidatePath("/theater-log");redirect("/theater-log"+(failed?"?castUpdate=pending":""));
 }
 export async function confirmResume(form:FormData){
  const {db,userId}=await resumeStore(),id=String(form.get("id")||"");

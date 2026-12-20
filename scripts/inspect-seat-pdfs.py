@@ -96,7 +96,8 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   ys=sorted(set(round(p["center"][1],2) for p in numbered))
   gap=max(zip(ys,ys[1:]),key=lambda pair:pair[1]-pair[0]);split=sum(gap)/2
   for lab in label:lab["floor"]=1 if lab["point"][1]<split else 2
-  if autumn:print("AUTUMN_ROW_LABELS "+json.dumps({"split":split,"labels":label}),flush=True)
+  # The official Autumn figure removes rows 1 and 2; hidden PDF label objects remain underneath its stage/legend.
+  if autumn:label=[l for l in label if l["floor"]==2 or l["row"]>=3]
   # Each side block has its own real row slope. Match complete row bands to the
   # printed aisle labels; do not project a horizontal centre label onto angled seats.
   import statistics

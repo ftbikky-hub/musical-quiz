@@ -34,9 +34,9 @@ async function sources(){
 export async function resumeCandidates(rows:ResumeRow[],today:string){
  const {activity,plans}=await sources();return migrationCandidates(activity,plans,rows,today);
 }
-export async function enrichResumeCast(row:ResumeRow){
+export async function enrichResumeCast(row:ResumeRow,session?:Awaited<ReturnType<typeof resumeStore>>){
  if(row.category!=="劇団四季"||!row.theater)return;
- const {db,userId}=await resumeStore();
+ const {db,userId}=session??await resumeStore();
  const wc=await db.from("wc_current").select("*").eq("work",row.work_title).lte("starts",row.watched_on).gte("ends",row.watched_on);
  if(wc.error)throw new Error("キャスト候補を取得できません");
  const sheets=(wc.data as CurrentSheet[]).filter(s=>nameKey(s.theater)===nameKey(row.theater!));
