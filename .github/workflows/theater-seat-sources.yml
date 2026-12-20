@@ -4,6 +4,7 @@ on:
     paths:
       - 'scripts/theater-seat-sources.mjs'
       - 'scripts/inspect-seat-pdfs.py'
+      - 'scripts/seat-structure.py'
       - '.github/workflows/theater-seat-sources.yml'
 permissions:
   contents: read
@@ -28,3 +29,5 @@ jobs:
           python3 -m venv .seat-venv
           .seat-venv/bin/pip install PyMuPDF==1.26.6
       - run: .seat-venv/bin/python scripts/inspect-seat-pdfs.py
+
+      - run: .seat-venv/bin/python scripts/seat-structure.py
