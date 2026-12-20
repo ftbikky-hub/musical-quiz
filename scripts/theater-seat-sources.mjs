@@ -20,3 +20,16 @@ $("a[href]").each((_,node)=>{
  if(/pdf|seat|座席|theatre/iu.test(u.pathname+" "+text))links.push({url:u.href,label:text.slice(0,100)});
 });
 console.log("SEAT_SOURCE_LINKS",JSON.stringify([...new Map(links.map(l=>[l.url,l])).values()]));
+
+const theatreUrls=["4023","4024","4008","4026","1573","0918","0977","0921"].map(id=>origin+"/theatres/"+id+"/");
+for(const page of theatreUrls){
+ if(robots.isAllowed(page,agent)!==true){console.log("SOURCE_BLOCKED",page);continue;}
+ await new Promise(r=>setTimeout(r,1000));
+ const source=await read(page),dom=load(source),assets=[];
+ dom("a[href],img[src],iframe[src]").each((_,node)=>{
+  const attr=dom(node).attr("href")||dom(node).attr("src");let u;try{u=new URL(attr,page)}catch{return}
+  const label=(dom(node).text()+" "+(dom(node).attr("alt")||"")).replace(/\s+/gu," ").trim();
+  if(/seat|座席|\.pdf/iu.test(u.pathname+" "+label))assets.push({url:u.href,label:label.slice(0,120)});
+ });
+ console.log("THEATRE_SEAT_ASSETS",JSON.stringify({page,title:dom("title").text(),assets:[...new Map(assets.map(a=>[a.url,a])).values()]}));
+}

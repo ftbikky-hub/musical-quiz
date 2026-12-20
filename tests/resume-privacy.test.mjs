@@ -80,7 +80,7 @@ test("manual confirmed casts survive automatic correction and scheduled casts ne
   await db.exec("set role service_role");
   const record=doc({attendance_status:"attended",casts:[{role_name:"アナ",actor_name:"本人確認",sort_order:0}]});
   const id=await save(db,a,record);
-  const context=(await db.query("select * from theater_logs where id=$1",[id])).rows[0];
+  const context={...(await db.query("select * from theater_logs where id=$1",[id])).rows[0],watched_on:record.watched_on};
   await db.query("select fill_resume_casts($1,$2,$3,$4)",[a,id,JSON.stringify(context),JSON.stringify([{role_name:"アナ",actors:["公式候補"],source_kind:"actual",confirmation:"confirmed",source_ref:"official",sort_order:0}])]);
   assert.equal((await db.query("select actor_name from theater_log_casts where log_id=$1",[id])).rows[0].actor_name,"本人確認");
   await assert.rejects(db.query("select fill_resume_casts($1,$2,$3,$4)",[a,id,JSON.stringify(context),JSON.stringify([{role_name:"別役",actors:["予定"],source_kind:"weekly",confirmation:"confirmed"}])]),/Scheduled cast/);
