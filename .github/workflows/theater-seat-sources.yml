@@ -6,6 +6,7 @@ on:
       - 'scripts/inspect-seat-pdfs.py'
       - 'scripts/seat-structure.py'
       - 'scripts/extract-jiyu-seats.py'
+      - 'scripts/extract-osaka-seats.py'
       - 'scripts/theater-ticket-sources.mjs'
       - '.github/workflows/theater-seat-sources.yml'
 permissions:
@@ -33,6 +34,8 @@ jobs:
       - name: Inspect outlined Jiyu numerals against the official first row
         run: .seat-venv/bin/python scripts/extract-jiyu-seats.py
         continue-on-error: true
+      - name: Inspect the official Osaka lettered layout
+        run: .seat-venv/bin/python scripts/extract-osaka-seats.py
       - run: .seat-venv/bin/python scripts/inspect-seat-pdfs.py
 
       - run: .seat-venv/bin/python scripts/seat-structure.py
@@ -50,5 +53,16 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ticket-research
-          key: official-ticket-proof-v1
+          key: official-ticket-proof-v2
       - run: node scripts/theater-ticket-sources.mjs
+
+  ocr-dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --package-lock-only --ignore-scripts --save-exact tesseract.js@6.0.1
+      - run: node --input-type=module -e 'import fs from "node:fs"; console.log("OCR_PACKAGE_LOCK "+JSON.stringify(JSON.parse(fs.readFileSync("package-lock.json","utf8")))); console.log("OCR_PACKAGE "+JSON.stringify(JSON.parse(fs.readFileSync("package.json","utf8"))));'

@@ -22,8 +22,8 @@ async function inspect(url){
  const html=await raw(url,encodeURIComponent(url.slice(origin.length))+".html"),$=load(html);
  const links=[];$("a[href]").each((_,a)=>{try{
   const u=new URL($(a).attr("href"),url);if(u.origin!==origin)return;
-  const text=$(a).text().replace(/\s+/gu," ").trim();
-  if(/applause|price|料金|チケット/iu.test(u.pathname+" "+text))links.push({url:u.href,text:text.slice(0,150),context:$(a).parent().text().replace(/\s+/gu," ").trim().slice(0,500)});
+  const text=($(a).text()+" "+($(a).find("img").attr("alt")||"")).replace(/\s+/gu," ").trim();
+  if(/applause|stage_schedule|price|料金|チケット/iu.test(u.pathname+" "+text))links.push({url:u.href,text:text.slice(0,150),context:$(a).parent().text().replace(/\s+/gu," ").trim().slice(0,500)});
  }catch{}});
  const tables=[];$("table").each((_,table)=>{const text=$(table).text();if(/円|料金|一般|会員/u.test(text))tables.push({context:$(table).parent().text().replace(/\s+/gu," ").trim().slice(0,700),rows:$(table).find("tr").map((_,tr)=>[$(tr).find("th,td").map((_,c)=>$(c).text().replace(/\s+/gu," ").trim()).get()]).get()});});
  console.log("OFFICIAL_TICKET_SOURCE",JSON.stringify({url,title:$("title").text(),links:[...new Map(links.map(x=>[x.url,x])).values()],tables}));
@@ -35,7 +35,10 @@ if(!discovered.some(l=>l.url.includes("/applause/"))){
  const entry=links.find(l=>new URL(l.url).pathname==="/tickets/");
  if(entry)discovered.push(...await inspect(entry.url));
 }
-const works=[...new Set(discovered.map(l=>l.url).filter(u=>/\/applause\/(anayuki|wicked)(\/|$)/u.test(u)&&!u.includes("#")&&!u.includes("?")))].slice(0,3);
+const schedule=discovered.find(l=>new URL(l.url).pathname==="/stage_schedule/lists/");
+if(schedule)discovered.push(...await inspect(schedule.url));
+const scheduleWorks=discovered.filter(l=>/アナと雪の女王|ウィキッド/u.test(l.text)&&new URL(l.url).pathname.startsWith("/stage_schedule/")).map(l=>l.url);
+const works=[...new Set([...scheduleWorks,...discovered.map(l=>l.url).filter(u=>/\/applause\/(anayuki|wicked)(\/|$)/u.test(u)&&!u.includes("#")&&!u.includes("?"))])].slice(0,3);
 for(const work of works){
  const pages=await inspect(work);
  for(const price of pages.filter(l=>/料金|price/u.test(l.text+" "+l.url)).slice(0,2))await inspect(price.url);
