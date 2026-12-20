@@ -17,6 +17,7 @@ reviewedMigrations.push('migrations/20261210140800_weekly_cast_alerts.sql');
 reviewedMigrations.push('migrations/20261217021405_weekly_cast_delivery_audit.sql');
 reviewedMigrations.push('migrations/20261217021459_weekly_cast_scheduler.sql');
 reviewedMigrations.push('migrations/20261220143751_theater_resume_stage1.sql');
+reviewedMigrations.push('migrations/20261220152303_theater_resume_seat_layouts.sql');
 const operations = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
 const readonly = { anon: ['SELECT'], authenticated: ['SELECT'], service_role: [] };
 const expectations = {

@@ -30,7 +30,12 @@ async function inspect(url){
  sources.push({url,title:$("title").text(),tables});return links;
 }
 const links=await inspect(origin+"/theatres/4023/");
-const works=[...new Set(links.map(l=>l.url).filter(u=>/\/applause\/(anayuki|wicked)(\/|$)/u.test(u)&&!u.includes("#")&&!u.includes("?")))].slice(0,3);
+const discovered=[...links];
+if(!discovered.some(l=>l.url.includes("/applause/"))){
+ const entry=links.find(l=>new URL(l.url).pathname==="/tickets/");
+ if(entry)discovered.push(...await inspect(entry.url));
+}
+const works=[...new Set(discovered.map(l=>l.url).filter(u=>/\/applause\/(anayuki|wicked)(\/|$)/u.test(u)&&!u.includes("#")&&!u.includes("?")))].slice(0,3);
 for(const work of works){
  const pages=await inspect(work);
  for(const price of pages.filter(l=>/料金|price/u.test(l.text+" "+l.url)).slice(0,2))await inspect(price.url);

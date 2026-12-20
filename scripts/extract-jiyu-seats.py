@@ -16,7 +16,7 @@ def geometry(d):
   pts.extend(complex(p.x,p.y) for p in item[1:])
  if not pts:return None
  origin=pts[0];dist=max(abs(p-origin) for p in pts)
- if not 6<dist<12:return None
+ if not 7<math.hypot(d["rect"].width,d["rect"].height)<12:return None
  basis=next((p-origin for p in pts if abs(p-origin)>dist*.6),None)
  if not basis:return None
  return {"pts":pts,"commands":commands,"normalized":[(p-origin)/basis for p in pts],"basis":basis,"origin":origin,"rect":d["rect"]}

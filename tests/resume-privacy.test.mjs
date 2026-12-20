@@ -35,7 +35,7 @@ async function setup(oldDefaults=false){
  insert into activity_records values('${aid}','${a}','theatre','${pid}');`);
  if(oldDefaults)await db.exec("grant all on theater_logs,theater_log_casts,theater_log_photos,theater_log_companions to anon,authenticated,service_role");
  await db.exec(await readFile(new URL("../supabase/migrations/20261220143751_theater_resume_stage1.sql",import.meta.url),"utf8"));
- await db.exec(await readFile(new URL("../docs/theater-seats-stage2.sql",import.meta.url),"utf8"));
+ await db.exec(await readFile(new URL("../supabase/migrations/20261220152303_theater_resume_seat_layouts.sql",import.meta.url),"utf8"));
  return db;
 }
 const doc=(extra={})=>({watched_on:"2026-12-17",start_time:"13:30",performance_slot:"matinee",work_title:"試験作品",theater:"試験劇場",category:"劇団四季",event_kind:"musical",attendance_status:"planned",...extra});

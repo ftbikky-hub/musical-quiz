@@ -23,3 +23,11 @@ test("heatmap counts only confirmed attendance in the chosen matching official l
  assert.equal(result.visits.get("1:3:14").length,1);assert.equal(result.unmatched,1);assert.equal(result.unassigned,1);
  assert.equal(matchesPerformance(l,l.work,"四季劇場［春］"),false,"old venue name must not imply the new venue layout");
 });
+
+test("Autumn layout omits the removed front rows and retains the printed floor/row labels",()=>{
+ const autumn=layouts.find(l=>l.id==="autumn-bttf-40240092-3");
+ assert.equal(autumn.seats.length,1148);
+ assert.ok(autumn.seats.filter(s=>s.floor==="1").every(s=>+s.row>=3&&+s.row<=22));
+ assert.equal(autumn.rowLabels.filter(l=>l.floor==="1").length,40);
+ assert.ok(autumn.seats.some(s=>s.floor==="2"&&s.row==="11"));
+});
