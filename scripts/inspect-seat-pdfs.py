@@ -96,6 +96,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   ys=sorted(set(round(p["center"][1],2) for p in numbered))
   gap=max(zip(ys,ys[1:]),key=lambda pair:pair[1]-pair[0]);split=sum(gap)/2
   for lab in label:lab["floor"]=1 if lab["point"][1]<split else 2
+  if autumn:print("AUTUMN_ROW_LABELS "+json.dumps({"split":split,"labels":label}),flush=True)
   # Each side block has its own real row slope. Match complete row bands to the
   # printed aisle labels; do not project a horizontal centre label onto angled seats.
   import statistics
@@ -155,4 +156,4 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   keys=[(s["floor"],s["row"],s["number"]) for s in seats]
   counts=collections.Counter((s["floor"],s["row"]) for s in seats)
   print("EXTRACTION_CHECK "+json.dumps({"polygons":len(polygons),"numbered":len(numbered),"assigned":len(seats),"unknown":len(unknown),"unassignedGlyphs":len(unassigned),"unique":len(set(keys)),"floorGap":gap,"rowCounts":[[list(k),v] for k,v in sorted(counts.items())],"unknownExamples":unknown[:12]},ensure_ascii=False),flush=True)
-  print("EXTRACTED_SEATS "+json.dumps({"source":source,"viewBox":list(page.rect),"seats":seats},ensure_ascii=False),flush=True)
+  print("EXTRACTED_SEATS "+json.dumps({"source":source,"viewBox":list(page.rect),"rowLabels":[{"floor":str(l["floor"]),"row":str(l["row"]),"x":round(l["point"][0],3),"y":round(l["point"][1],3)} for l in label],"seats":seats},ensure_ascii=False),flush=True)
