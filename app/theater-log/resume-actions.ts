@@ -1,0 +1,62 @@
+"use server";
+import {redirect} from "next/navigation";
+import {revalidatePath} from "next/cache";
+import {resumeStore,listResume,resumeCandidates,enrichResumeCast} from "@/lib/theater-resume/store";
+import {categories,kinds,statuses,validDay,normalizeTime,money,seatLabel,nameKey} from "@/lib/theater-resume/model";
+import {tokyoDay} from "@/lib/weekly-cast/model";
+export async function saveResume(form:FormData){
+ const {db,userId}=await resumeStore();
+ const text=(key:string,max=300)=>{const s=String(form.get(key)||"").trim();if(s.length>max)throw new Error("入力内容が長すぎます");return s;};
+ const date=text("watched_on");if(!validDay(date))throw new Error("観劇日を確認してください");
+ const category=text("category"),kind=text("event_kind"),status=text("attendance_status"),slot=text("performance_slot");
+ if(!categories.some(c=>c===category)||!kinds.some(k=>k===kind)||!statuses.some(s=>s===status)||!["","matinee","soiree","other"].includes(slot))throw new Error("分類・状態を確認してください");
+ const id=text("id")||crypto.randomUUID();
+ if(!/^[a-f0-9-]{36}$/i.test(id))throw new Error("記録IDが不正です");
+ const seat={seat_floor:text("seat_floor",20),seat_row:text("seat_row",20),seat_number:text("seat_number",20),seat_class:text("seat_class",30)};
+ const doc:Record<string,unknown>={id,watched_on:date,start_time:normalizeTime(text("start_time")),performance_slot:slot||null,
+  work_title:text("work_title"),theater:text("theater")||null,category,event_kind:kind,attendance_status:status,
+  ...seat,seat:seatLabel(seat)||text("legacy_seat"),paid_amount:money(form.get("paid_amount"))};
+ if(!doc.work_title)throw new Error("作品名を入力してください");
+ const roles=form.getAll("role_name"),actors=form.getAll("actor_name");
+ if(form.get("replace_casts")==="yes")doc.casts=actors.map((actor,i)=>({actor_name:String(actor).trim(),role_name:String(roles[i]||"").trim(),sort_order:i}));
+ // The form sends only owned photo references; RPC checks the path and log identity transactionally.
+ if(form.has("photos_json")){
+  const raw=text("photos_json",16000);doc.photos=JSON.parse(raw||"[]");
+ }
+ const result=await db.rpc("save_theater_resume",{p_user_id:userId,p_doc:doc});
+ if(result.error)throw new Error(result.error.code==="23505"?"同じ公演の記録候補があります。既存の記録を開いて追加入力してください。":"保存できません。入力内容とDBの設定を確認してください。");
+ const rows=await listResume(),row=rows.find(r=>r.id===result.data);
+ if(row)try{await enrichResumeCast(row)}catch{ /* Saved manual data remains; the detail page offers retry. */ }
+ revalidatePath("/theater-log");redirect("/theater-log/"+result.data);
+}
+export async function importResume(form:FormData){
+ const ids=form.getAll("source").map(String);if(!ids.length||ids.length>100)throw new Error("取り込む候補を選んでください");
+ const {db,userId}=await resumeStore(),rows=await listResume();
+ const candidates=await resumeCandidates(rows,tokyoDay());
+ const works=await db.from("shiki_works").select("title");if(works.error)throw new Error("作品を確認できません");
+ const shiki=new Set(works.data.map(w=>nameKey(w.title)));
+ for(const key of [...new Set(ids)]){
+  const candidate=candidates.find(c=>c.source+":"+c.sourceId===key);if(!candidate)continue;
+  const doc={id:crypto.randomUUID(),watched_on:candidate.date,start_time:candidate.time,performance_slot:null,
+   work_title:candidate.title,theater:candidate.venue||null,event_kind:candidate.kind==="concert"?"concert":"musical",
+   category:shiki.has(nameKey(candidate.title))?"劇団四季":"その他",attendance_status:candidate.suggestedStatus,
+   source_activity_id:candidate.source==="activity"?candidate.sourceId:null,source_plan_id:candidate.sourcePlanId};
+  const result=await db.rpc("save_theater_resume",{p_user_id:userId,p_doc:doc});
+  if(result.error)throw new Error(result.error.code==="23505"?"同日の記録との重複候補があります。登録済みの記録を確認してください。完了分は再登録されません。":"取り込みを完了できませんでした。完了分は再登録されません。");
+ }
+ revalidatePath("/theater-log");redirect("/theater-log");
+}
+export async function confirmResume(form:FormData){
+ const {db,userId}=await resumeStore(),id=String(form.get("id")||"");
+ const rows=await listResume(),row=rows.find(r=>r.id===id);
+ if(!row||row.watched_on>tokyoDay())throw new Error("観劇後に確認してください");
+ const result=await db.rpc("save_theater_resume",{p_user_id:userId,p_doc:{...row,casts:undefined,photos:undefined,attendance_status:"attended"}});
+ if(result.error)throw new Error("観劇済みを保存できません");
+ try{await enrichResumeCast({...row,attendance_status:"attended"})}catch{}
+ revalidatePath("/theater-log");redirect("/theater-log");
+}
+export async function refreshResumeCast(form:FormData){
+ const row=(await listResume()).find(r=>r.id===String(form.get("id")||""));
+ if(!row)throw new Error("記録が見つかりません");
+ await enrichResumeCast(row);revalidatePath("/theater-log/"+row.id);redirect("/theater-log/"+row.id);
+}

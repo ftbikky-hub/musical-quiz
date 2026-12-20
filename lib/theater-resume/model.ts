@@ -80,6 +80,12 @@ export function summarize(records: ResumeRecord[], today: string) {
     annual:attended.filter(r=>r.event_kind!=="concert"&&r.watched_on.startsWith(today.slice(0,4))).length,
     concerts:attended.filter(r=>r.event_kind==="concert").length,
     paidTotal:paid.reduce((sum,r)=>sum+r.paid_amount!,0),unknownAmounts:attended.length-paid.length,
+    moneyGroups:["year","month","work","category"].map(group=>{
+      const sums=new Map<string,{amount:number;missing:number}>();
+      attended.forEach(r=>{const label=group==="year"?r.watched_on.slice(0,4):group==="month"?r.watched_on.slice(0,7):group==="work"?r.work_title:r.category||"未登録";
+        const item=sums.get(label)||{amount:0,missing:0};if(r.paid_amount==null)item.missing++;else item.amount+=r.paid_amount;sums.set(label,item);});
+      return {group,rows:[...sums].map(([label,v])=>({label,...v})).sort((a,b)=>a.label.localeCompare(b.label,"ja"))};
+    }),
     years:by(r=>r.watched_on.slice(0,4)),months:by(r=>r.watched_on.slice(0,7)),
     works:by(r=>r.work_title),theaters:by(r=>r.theater||"未登録"),categories:by(r=>r.category||"未登録"),
     actors:[...actors.values()].map(a=>({name:a.name,count:a.logs.size,logIds:[...a.logs],roles:[...a.roles].map(([label,ids])=>({label,count:ids.size}))}))

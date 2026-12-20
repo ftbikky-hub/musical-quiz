@@ -1,4 +1,5 @@
 import { supabase } from "./client";
+import {resumeStore} from "@/lib/theater-resume/store";
 import type {
   TheaterLogWithRelations,
   TheaterLogYearStat,
@@ -25,14 +26,15 @@ export type TheaterLogFilters = {
 export async function fetchTheaterLogs(
   filters: TheaterLogFilters
 ): Promise<TheaterLogWithRelations[]> {
+  const {db,userId}=await resumeStore();
   const castsRelation = filters.actor
     ? "casts:theater_log_casts!inner(*)"
     : "casts:theater_log_casts(*)";
 
-  let query = supabase
+  let query = db
     .from("theater_logs")
     .select(`*, ${castsRelation}, photos:theater_log_photos(*)`)
-    .order("watched_on", { ascending: false });
+    .eq("user_id",userId).order("watched_on", { ascending: false });
 
   if (filters.from) query = query.gte("watched_on", filters.from);
   if (filters.to) query = query.lte("watched_on", filters.to);
@@ -56,12 +58,13 @@ export async function fetchTheaterLogs(
 export async function fetchTheaterLogById(
   id: string
 ): Promise<TheaterLogWithRelations | null> {
-  const { data, error } = await supabase
+  const {db,userId}=await resumeStore();
+  const { data, error } = await db
     .from("theater_logs")
     .select(
       "*, casts:theater_log_casts(*), photos:theater_log_photos(*), companions:theater_log_companions(*)"
     )
-    .eq("id", id)
+    .eq("id", id).eq("user_id",userId)
     .maybeSingle();
 
   if (error) throw error;

@@ -72,5 +72,5 @@ export async function signup(_prevState: AuthFormState, formData: FormData): Pro
 
 export async function logout() {
   await clearJournalMember();
-  redirect("/login");
+  redirect("/logout");
 }

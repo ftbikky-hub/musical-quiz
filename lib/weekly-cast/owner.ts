@@ -1,4 +1,5 @@
 import "server-only";
+import { SHARED_SESSION_COOKIE } from "@/lib/shared-auth-cookie";
 import { cookies } from "next/headers";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -28,7 +29,8 @@ export function authClient() {
   );
 }
 export async function ownerDatabase() {
-  const token = (await cookies()).get(cookieName)?.value;
+  const jar = await cookies();
+  const token = jar.get(cookieName)?.value || jar.get(SHARED_SESSION_COOKIE)?.value;
   const owner = process.env.SHIKI_CAST_OWNER_ID;
   if (!owner || !token || !supabaseAdmin) return null;
   const { data, error } = await authClient().auth.getUser(token);

@@ -1,0 +1,22 @@
+import robotsParser from "robots-parser";
+import {load} from "cheerio";
+const agent="TheatreNotesSeatResearch/1.0";
+const origin="https://www.shiki.jp";
+async function read(url){
+ const r=await fetch(url,{headers:{"User-Agent":agent},redirect:"error",signal:AbortSignal.timeout(15000)});
+ if(!r.ok)throw new Error("Source HTTP "+r.status);
+ return r.text();
+}
+const raw=await read(origin+"/robots.txt"),robots=robotsParser(origin+"/robots.txt",raw);
+console.log("ROBOTS_REVIEW",raw.slice(0,12000));
+const url=origin+"/theatres/";
+if(robots.isAllowed(url,agent)!==true)throw new Error("Robots permission not established; source discovery stopped");
+const html=await read(url),$=load(html);
+const links=[];
+$("a[href]").each((_,node)=>{
+ const href=$(node).attr("href");let u;try{u=new URL(href,url)}catch{return}
+ if(u.origin!==origin)return;
+ const text=$(node).text().replace(/\s+/gu," ").trim();
+ if(/pdf|seat|座席|theatre/iu.test(u.pathname+" "+text))links.push({url:u.href,label:text.slice(0,100)});
+});
+console.log("SEAT_SOURCE_LINKS",JSON.stringify([...new Map(links.map(l=>[l.url,l])).values()]));

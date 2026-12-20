@@ -36,6 +36,13 @@ async function requireCurrentUserId(): Promise<string> {
   return member.id;
 }
 
+async function requireOwnedLog(id:string,userId:string) {
+ const result=await requireAdmin().from("theater_logs").select("id").eq("id",id).eq("user_id",userId).maybeSingle();
+ if(result.error||!result.data)throw new Error("この記録を編集できません");
+}
+function ownedNewPath(path:string,userId:string,logId:string){
+ return path.startsWith(userId+"/"+logId+"/") && !path.includes("..");
+}
 /**
  * 手入力された俳優名のうち、cast_performers にまだいない人を登録する。
  * 表記ゆれ(スペース)を吸収するため、既存データも空白除去した上で比較する。
@@ -128,6 +135,7 @@ export async function createTheaterLog(
   const admin = requireAdmin();
   const userId = await requireCurrentUserId();
   const normalized = normalizeInput(input);
+  if(photos.some(p=>!ownedNewPath(p.storage_path,userId,id)))throw new Error("写真の保存先が不正です");
 
   const { error: logError } = await admin.from("theater_logs").insert({
     id,
@@ -239,7 +247,7 @@ export async function updateTheaterLog(
     const { error } = await admin
       .from("theater_log_photos")
       .update({ caption: trimField(photo.caption) || null, sort_order: sortOrder })
-      .eq("id", photo.id);
+      .eq("id", photo.id).eq("log_id",id);
     if (error) throw new Error(`写真の更新に失敗しました: ${error.message}`);
     sortOrder += 1;
   }
@@ -263,7 +271,8 @@ export async function updateTheaterLog(
 }
 
 export async function deleteTheaterLog(id: string) {
-  await requireCurrentUserId();
+  const userId=await requireCurrentUserId();
+  await requireOwnedLog(id,userId);
   const admin = requireAdmin();
 
   const { data: photos, error: fetchError } = await admin
@@ -285,16 +294,17 @@ export async function deleteTheaterLog(id: string) {
 
 /** 編集中に既存の写真を1枚外したとき、その場でDB行とStorageの実体を削除する。 */
 export async function deleteTheaterLogPhoto(photoId: string) {
-  await requireCurrentUserId();
+  const userId=await requireCurrentUserId();
   const admin = requireAdmin();
 
   const { data: photo, error: fetchError } = await admin
     .from("theater_log_photos")
-    .select("storage_path")
+    .select("storage_path,log_id")
     .eq("id", photoId)
     .maybeSingle();
   if (fetchError) throw new Error(`写真の削除に失敗しました: ${fetchError.message}`);
   if (!photo) return;
+  await requireOwnedLog(photo.log_id,userId);
 
   await admin.storage.from(PHOTO_BUCKET).remove([photo.storage_path]);
 
@@ -304,16 +314,20 @@ export async function deleteTheaterLogPhoto(photoId: string) {
 
 /** アップロード済みだが、記録の保存前に取り消された写真の後始末。 */
 export async function deleteStorageObject(path: string) {
-  await requireCurrentUserId();
+  const userId=await requireCurrentUserId();
+  if(!path.startsWith(userId+"/")||path.includes(".."))throw new Error("写真の保存先が不正です");
   const admin = requireAdmin();
   await admin.storage.from(PHOTO_BUCKET).remove([path]);
 }
 
 export async function createSignedUploadUrl(logId: string, ext: string) {
-  await requireCurrentUserId();
+  const userId=await requireCurrentUserId();
+  if(!/^[a-f0-9-]{36}$/i.test(logId))throw new Error("記録IDが不正です");
+  const existing=await requireAdmin().from("theater_logs").select("user_id").eq("id",logId).maybeSingle();
+  if(existing.error || (existing.data && existing.data.user_id!==userId))throw new Error("この記録へ写真を追加できません");
   const admin = requireAdmin();
   const safeExt = ext.replace(/[^a-zA-Z0-9]/g, "") || "jpg";
-  const path = `${logId}/${crypto.randomUUID()}.${safeExt}`;
+  const path = `${userId}/${logId}/${crypto.randomUUID()}.${safeExt}`;
 
   const { data, error } = await admin.storage
     .from(PHOTO_BUCKET)

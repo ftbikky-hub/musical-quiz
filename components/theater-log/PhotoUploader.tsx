@@ -20,9 +20,7 @@ export type PhotoFormItem = {
   uploading: boolean;
 };
 
-function publicUrlFor(path: string) {
-  return supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
-}
+function privateUrlFor(id:string){return "/theater-log/photo/"+encodeURIComponent(id)}
 
 export function PhotoUploader({
   logId,
@@ -38,7 +36,7 @@ export function PhotoUploader({
       key: p.id,
       existingId: p.id,
       storagePath: p.storage_path,
-      previewUrl: publicUrlFor(p.storage_path),
+      previewUrl: privateUrlFor(p.id),
       caption: p.caption,
       uploading: false,
     }))
