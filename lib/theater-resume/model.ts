@@ -11,12 +11,25 @@ export type ResumeRecord = {
   theater: string | null; start_time?: string | null; category?: string;
   event_kind?: ResumeKind; attendance_status?: ResumeStatus;
   paid_amount?: number | null; reference_amount?: number | null;
+  seat_layout_id?:string|null;
   seat_floor?: string | null; seat_row?: string | null; seat_number?: string | null; seat_class?: string | null;
   source_activity_id?: string | null; source_plan_id?: string | null;
   casts?: {actor_name: string; role_name: string | null; confirmation?: string}[];
 };
 export function nameKey(value: string) {
   return value.normalize("NFKC").replace(/[\s　]/gu, "").toLocaleLowerCase("ja");
+}
+// Verified location annotations from the official cast pages, not a general parentheses stripper.
+export function venueKey(value:string){
+ const key=nameKey(value);
+ const aliases:Record<string,string>={
+  [nameKey("ＪＲ東日本四季劇場［春］（浜松町・竹芝）")]:nameKey("JR東日本四季劇場［春］"),
+  [nameKey("ＪＲ東日本四季劇場［秋］（浜松町・竹芝）")]:nameKey("JR東日本四季劇場［秋］"),
+  [nameKey("自由劇場（浜松町・竹芝）")]:nameKey("自由劇場"),
+  [nameKey("電通四季劇場［海］（汐留）")]:nameKey("電通四季劇場［海］"),
+  [nameKey("MTG名古屋四季劇場［熱田］")]:nameKey("MTG名古屋四季劇場"),
+ };
+ return aliases[key]||key;
 }
 export function validDay(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -101,7 +114,7 @@ function unknown(entry: Entry) {
 }
 export function castForPerformance(sheet: CurrentSheet, record: ResumeRecord): ResolvedCast[] {
   if (nameKey(sheet.work)!==nameKey(record.work_title) || !sheet.theater || !record.theater ||
-      nameKey(sheet.theater)!==nameKey(record.theater) ||
+      venueKey(sheet.theater)!==venueKey(record.theater) ||
       record.watched_on<sheet.starts || record.watched_on>sheet.ends) return [];
   const session = record.performance_slot==="matinee" ? "昼" : record.performance_slot==="soiree" ? "夜" : null;
   const groups = new Map<string,Entry[]>();

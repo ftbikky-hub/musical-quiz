@@ -5,6 +5,7 @@ on:
       - 'app/theater-log/**'
       - 'components/theater-log/**'
       - 'lib/theater-resume/**'
+      - 'lib/theater-seats/**'
       - 'lib/journal-members.ts'
       - 'tests/resume-browser.mjs'
       - '.github/workflows/theater-resume-browser.yml'

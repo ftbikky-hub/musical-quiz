@@ -5,6 +5,8 @@ import {summarize,seatLabel,categories} from "@/lib/theater-resume/model";
 import type {ResumeRow} from "@/lib/theater-resume/store";
 import type {migrationCandidates} from "@/lib/theater-resume/model";
 import {importResume,confirmResume} from "@/app/theater-log/resume-actions";
+import {OfficialSeatMap} from "./OfficialSeatMap";
+import {seatLayouts} from "@/lib/theater-seats/layouts";
 import s from "./resume.module.css";
 type Candidate=ReturnType<typeof migrationCandidates>[number];
 const moneyLabels:Record<string,string>={year:"年別",month:"月別",work:"作品別",category:"カテゴリー別"};
@@ -51,6 +53,6 @@ export function ResumeDashboard({rows,candidates,today,name,warning,initialTab}:
    </details>
   </>}
   {tab==="stats"&&<div className={s.rankings}>{[["年別",stats.years],["月別",stats.months],["作品別",stats.works],["劇場別",stats.theaters],["カテゴリー別",stats.categories]].map(([title,list])=><section className={s.panel} key={String(title)}><h2>{String(title)}</h2><ol>{(list as {label:string;count:number}[]).map(r=><li key={r.label}>{r.label}<strong>{r.count}回</strong></li>)}</ol></section>)}{stats.moneyGroups.map(g=><section key={g.group} className={s.panel}><h2>{moneyLabels[g.group]}の実支払額</h2><ol>{g.rows.map(r=><li key={r.label}>{r.label}<strong>{r.amount.toLocaleString("ja-JP")}円</strong><small>　未登録 {r.missing}件</small></li>)}</ol></section>)}<section className={s.panel}><h2>実際に観た俳優</h2><p className={s.note}>確認済みキャストのみ。名前の空白を統一し、公演ごとに1回だけ集計します。</p><ol>{stats.actors.map(a=><li key={a.name}><button onClick={()=>{setActor(a.name);setTab("history")}}>{a.name}</button><strong>{a.count}回</strong><details><summary>作品・役名別</summary>{a.roles.map(r=><p key={r.label}>{r.label}　{r.count}回</p>)}</details></li>)}</ol></section></div>}
-  {tab==="seats"&&<section className={s.panel}><h2>座席マップ</h2><p>公式座席表との照合が完了した劇場から追加します。仮の座席配置は表示していません。</p><p className={s.note}>座席の階・列・番号は、いまから観劇記録に登録できます。</p></section>}
+  {tab==="seats"&&<><OfficialSeatMap rows={rows} today={today} layouts={seatLayouts}/><p className={s.note}>照合が完了していない劇場・版は順次追加します。未収載の図を推測で作成していません。</p></>}
  </main>;
 }

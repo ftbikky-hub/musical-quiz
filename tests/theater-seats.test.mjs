@@ -1,0 +1,33 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {seatKey,seatVisits,matchesPerformance} from "../lib/theater-seats/model.ts";
+const layouts=JSON.parse(await readFile(new URL("../lib/theater-seats/official-layouts.json",import.meta.url),"utf8"));
+test("reviewed official layouts retain unique physical seat identities, source hashes and real aisle gaps",()=>{
+ assert.ok(layouts.length>=1);
+ for(const l of layouts){
+  assert.match(l.sourceUrl,/^https:\/\/www\.shiki\.jp\/theatres\/pdf_seat\//);
+  assert.match(l.sha256,/^[a-f0-9]{64}$/);
+  const keys=l.seats.map(s=>seatKey(s.floor,s.row,s.number));assert.equal(new Set(keys).size,keys.length);
+  assert.ok(l.seats.every(s=>s.points.length===4&&s.points.flat().every(Number.isFinite)));
+ }
+ const spring=layouts.find(l=>l.id==="spring-frozen-40230084");
+ const has=(f,r,n)=>spring.seats.some(s=>seatKey(s.floor,s.row,s.number)===seatKey(f,r,n));
+ assert.ok(has("1","3","10"));assert.ok(has("1","24","12"));assert.ok(!has("1","24","11"));assert.ok(!has("1","3","9"));
+ assert.ok(!has("1","3","65"));assert.ok(has("1","14","22"),"pricing legend must not delete a numbered physical seat");
+});
+test("heatmap counts only confirmed attendance in the chosen matching official layout and never colors unknown seats",()=>{
+ const l=layouts.find(l=>l.id==="spring-frozen-40230084");
+ const r={id:"a",watched_on:"2026-12-17",work_title:l.work,theater:l.theater,attendance_status:"attended",seat_layout_id:l.id,seat_floor:"１階",seat_row:"３列",seat_number:"１４番",performance_slot:"matinee"};
+ const result=seatVisits(l,[r,r,{...r,id:"b",attendance_status:"planned"},{...r,id:"c",attendance_status:"cancelled"},{...r,id:"d",watched_on:"2027-01-01"},{...r,id:"e",seat_number:"65"},{...r,id:"f",seat_layout_id:null},{...r,id:"g",work_title:"別作品"}],"2026-12-20");
+ assert.equal(result.visits.get("1:3:14").length,1);assert.equal(result.unmatched,1);assert.equal(result.unassigned,1);
+ assert.equal(matchesPerformance(l,l.work,"四季劇場［春］"),false,"old venue name must not imply the new venue layout");
+});
+
+test("Autumn layout omits the removed front rows and retains the printed floor/row labels",()=>{
+ const autumn=layouts.find(l=>l.id==="autumn-bttf-40240092-3");
+ assert.equal(autumn.seats.length,1148);
+ assert.ok(autumn.seats.filter(s=>s.floor==="1").every(s=>+s.row>=3&&+s.row<=22));
+ assert.equal(autumn.rowLabels.filter(l=>l.floor==="1").length,40);
+ assert.ok(autumn.seats.some(s=>s.floor==="2"&&s.row==="11"));
+});

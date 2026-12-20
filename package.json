@@ -16,7 +16,7 @@
     "test:calendar-sync": "node tests/calendar-sync.test.mjs",
     "test:activity": "node tests/activity.test.mjs && node tests/activity-map.test.mjs",
     "test:weekly-cast": "node --test --test-concurrency=1 tests/weekly-cast.test.mjs tests/weekly-cast-push.test.mjs tests/weekly-cast-cron.test.mjs",
-    "test:resume": "node --test --test-concurrency=1 tests/theater-resume.test.mjs tests/resume-privacy.test.mjs"
+    "test:resume": "node --test --test-concurrency=1 tests/theater-resume.test.mjs tests/resume-privacy.test.mjs tests/theater-seats.test.mjs tests/resume-enrichment.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.3",

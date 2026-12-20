@@ -3,6 +3,8 @@ import {redirect} from "next/navigation";
 import {revalidatePath} from "next/cache";
 import {resumeStore,listResume,resumeCandidates,enrichResumeCast} from "@/lib/theater-resume/store";
 import {categories,kinds,statuses,validDay,normalizeTime,money,seatLabel,nameKey} from "@/lib/theater-resume/model";
+import {seatLayouts} from "@/lib/theater-seats/layouts";
+import {matchesPerformance} from "@/lib/theater-seats/model";
 import {tokyoDay} from "@/lib/weekly-cast/model";
 export async function saveResume(form:FormData){
  const {db,userId}=await resumeStore();
@@ -15,7 +17,8 @@ export async function saveResume(form:FormData){
  const seat={seat_floor:text("seat_floor",20),seat_row:text("seat_row",20),seat_number:text("seat_number",20),seat_class:text("seat_class",30)};
  const doc:Record<string,unknown>={id,watched_on:date,start_time:normalizeTime(text("start_time")),performance_slot:slot||null,
   work_title:text("work_title"),theater:text("theater")||null,category,event_kind:kind,attendance_status:status,
-  ...seat,seat:seatLabel(seat)||text("legacy_seat"),paid_amount:money(form.get("paid_amount"))};
+  ...seat,seat:seatLabel(seat)||text("legacy_seat"),paid_amount:money(form.get("paid_amount")),seat_layout_id:text("seat_layout_id",100)||null};
+ if(doc.seat_layout_id&&!seatLayouts.some(l=>l.id===doc.seat_layout_id&&matchesPerformance(l,String(doc.work_title),String(doc.theater||""))))throw new Error("劇場と座席図の版を確認してください");
  if(!doc.work_title)throw new Error("作品名を入力してください");
  const roles=form.getAll("role_name"),actors=form.getAll("actor_name");
  if(form.get("replace_casts")==="yes")doc.casts=actors.map((actor,i)=>({actor_name:String(actor).trim(),role_name:String(roles[i]||"").trim(),sort_order:i}));
@@ -32,7 +35,7 @@ export async function saveResume(form:FormData){
 }
 export async function importResume(form:FormData){
  const ids=form.getAll("source").map(String);if(!ids.length||ids.length>100)throw new Error("取り込む候補を選んでください");
- const {db,userId}=await resumeStore(),rows=await listResume();
+ const session=await resumeStore(),{db,userId}=session,rows=await listResume(),imported=new Set<string>();
  const candidates=await resumeCandidates(rows,tokyoDay());
  const works=await db.from("shiki_works").select("title");if(works.error)throw new Error("作品を確認できません");
  const shiki=new Set(works.data.map(w=>nameKey(w.title)));
@@ -44,8 +47,13 @@ export async function importResume(form:FormData){
    source_activity_id:candidate.source==="activity"?candidate.sourceId:null,source_plan_id:candidate.sourcePlanId};
   const result=await db.rpc("save_theater_resume",{p_user_id:userId,p_doc:doc});
   if(result.error)throw new Error(result.error.code==="23505"?"同日の記録との重複候補があります。登録済みの記録を確認してください。完了分は再登録されません。":"取り込みを完了できませんでした。完了分は再登録されません。");
+  if(doc.category==="劇団四季")imported.add(result.data);
  }
- revalidatePath("/theater-log");redirect("/theater-log");
+ let failed=false;
+ if(imported.size)for(const row of (await listResume()).filter(r=>imported.has(r.id))){
+  try{await enrichResumeCast(row,session)}catch{failed=true}
+ }
+ revalidatePath("/theater-log");redirect("/theater-log"+(failed?"?castUpdate=pending":""));
 }
 export async function confirmResume(form:FormData){
  const {db,userId}=await resumeStore(),id=String(form.get("id")||"");

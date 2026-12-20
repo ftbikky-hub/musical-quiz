@@ -1,6 +1,6 @@
 import robotsParser from "robots-parser";
 import {load} from "cheerio";
-import {mkdir,writeFile} from "node:fs/promises";
+import {mkdir,writeFile,readFile} from "node:fs/promises";
 import {createHash} from "node:crypto";
 const pdfSources=[];
 const agent="TheatreNotesSeatResearch/1.0";
@@ -10,6 +10,10 @@ async function read(url){
  if(!r.ok)throw new Error("Source HTTP "+r.status);
  return r.text();
 }
+try {
+ const cached=JSON.parse(await readFile("seat-research/index.json","utf8"));
+ if(cached.length>=10){console.log("OFFLINE_SEAT_SOURCES",JSON.stringify(cached));process.exit(0);}
+}catch{}
 const raw=await read(origin+"/robots.txt"),robots=robotsParser(origin+"/robots.txt",raw);
 console.log("ROBOTS_REVIEW",raw.slice(0,12000));
 const url=origin+"/theatres/";
@@ -32,15 +36,15 @@ for(const page of theatreUrls){
  dom("a[href],img[src],iframe[src]").each((_,node)=>{
   const attr=dom(node).attr("href")||dom(node).attr("src");let u;try{u=new URL(attr,page)}catch{return}
   const label=(dom(node).text()+" "+(dom(node).attr("alt")||"")).replace(/\s+/gu," ").trim();
-  if(/seat|座席|\.pdf/iu.test(u.pathname+" "+label))assets.push({url:u.href,label:label.slice(0,120)});
+  if(/seat|座席|\.pdf/iu.test(u.pathname+" "+label))assets.push({url:u.href,label:label.slice(0,120),context:dom(node).parent().parent().text().replace(/\s+/gu," ").trim().slice(0,1600)});
  });
  console.log("THEATRE_SEAT_ASSETS",JSON.stringify({page,title:dom("title").text(),assets:[...new Map(assets.map(a=>[a.url,a])).values()]}));
- for(const asset of assets.filter(a=>a.url.includes("/pdf_seat/")))pdfSources.push({page,title:dom("title").text(),url:asset.url});
+ for(const asset of assets.filter(a=>a.url.includes("/pdf_seat/")))pdfSources.push({page,title:dom("title").text(),url:asset.url,context:asset.context});
 }
 
 await mkdir("seat-research",{recursive:true});
 const saved=[];
-for(const source of [...new Map(pdfSources.map(p=>[p.url,p])).values()].slice(0,2)){
+for(const source of [...new Map(pdfSources.map(p=>[p.url,p])).values()]){
  if(robots.isAllowed(source.url,agent)!==true)throw new Error("PDF blocked by robots");
  await new Promise(r=>setTimeout(r,1000));
  const response=await fetch(source.url,{headers:{"User-Agent":agent},redirect:"error",signal:AbortSignal.timeout(15000)});
