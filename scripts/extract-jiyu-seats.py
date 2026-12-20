@@ -83,6 +83,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
     angle=cmath.phase((b-a)/1j);cx=(a.real+b.real)/2
     if abs(angle-family)<.02 and (cx<264 if block==0 else cx>442 if block==2 else 264<=cx<=442):angles.append(angle)
    theta=statistics.median(angles)
+   print("JIYU_GRID_ANGLE "+json.dumps({"block":block,"theta":theta,"segments":len(angles)}),flush=True)
    turn=cmath.exp(-1j*theta)
    for g in members:
     local=[p*turn for p in g["pts"]];g["umin"]=min(p.real for p in local);g["umax"]=max(p.real for p in local);g["vmin"]=min(p.imag for p in local);g["vmax"]=max(p.imag for p in local)
@@ -108,10 +109,10 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
      umin=min(g["umin"] for g in chars);umax=max(g["umax"] for g in chars);vmin=min(g["vmin"] for g in chars);vmax=max(g["vmax"] for g in chars)
      edges=[e for e in vertical if e["top"]<vmin-.1 and e["bottom"]>vmax+.1]
      lefts=[e for e in edges if e["u"]<umin];rights=[e for e in edges if e["u"]>umax]
-     if not lefts or not rights:unbound.append([text,block,umin,vmin]);continue
+     if not lefts or not rights:unbound.append(["edge",text,block,umin,vmin]);continue
      left=max(lefts,key=lambda e:e["u"]);right=min(rights,key=lambda e:e["u"])
      if not 12<right["u"]-left["u"]<17 or abs(left["top"]-right["top"])>.2 or abs(left["bottom"]-right["bottom"])>.2:
-      unbound.append([text,block,umin,vmin]);continue
+      unbound.append(["shape",text,block,right["u"]-left["u"],left["top"]-right["top"],left["bottom"]-right["bottom"]]);continue
      pts=[left["a"],right["a"],right["b"],left["b"]];center=sum(pts)/4
      block_seats.append({"number":str(int(text)),"block":str(block+1),"points":[[round(p.real,3),round(p.imag,3)] for p in pts],"center":[center.real,center.imag],"band":statistics.median(g["vmax"] for g in band)})
    # The official drawing separates the two floors by its lobby/room area.
@@ -124,7 +125,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
     if len(groups)!=len(expected):raise RuntimeError(f"Official row count mismatch {source['file']} floor {floor} block {block}: {len(groups)} vs {len(expected)}; unbound {unbound[:5]}")
     for (row,limits),(band,found) in zip(expected,sorted(groups.items())):
      actual=sorted(int(s["number"]) for s in found);wanted=list(range(limits[0],limits[1]+1))
-     if actual!=wanted:raise RuntimeError(f"Official numeric range mismatch {source['file']} {floor} {row} {block}: {actual} vs {wanted}")
+     if actual!=wanted:raise RuntimeError(f"Official numeric range mismatch {source['file']} {floor} {row} {block}: {actual} vs {wanted}; unbound {unbound[:12]}")
      for s in found:
       s.update(floor=str(floor),row=str(row));s.pop("center");s.pop("band");seats.append(s)
   print("JIYU_EXTRACTION_CHECK "+json.dumps({"file":source["file"],"seats":len(seats),"glyphs":len(glyphs),"unbound":unbound[:15]}),flush=True)

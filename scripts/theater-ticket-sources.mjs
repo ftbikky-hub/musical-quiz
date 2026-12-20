@@ -38,7 +38,8 @@ if(!discovered.some(l=>l.url.includes("/applause/"))){
 const schedule=discovered.find(l=>new URL(l.url).pathname==="/stage_schedule/lists/");
 if(schedule)discovered.push(...await inspect(schedule.url));
 const scheduleWorks=discovered.filter(l=>/アナと雪の女王|ウィキッド/u.test(l.text)&&new URL(l.url).pathname.startsWith("/stage_schedule/")).map(l=>l.url);
-const works=[...new Set([...scheduleWorks,...discovered.map(l=>l.url).filter(u=>/\/applause\/(anayuki|wicked)(\/|$)/u.test(u)&&!u.includes("#")&&!u.includes("?"))])].slice(0,3);
+let works=[...new Set([...scheduleWorks,...discovered.map(l=>l.url).filter(u=>/\/applause\/(anayuki|wicked)(\/|$)/u.test(u)&&!u.includes("#")&&!u.includes("?"))])].slice(0,3);
+if(!works.length)works=[origin+"/applause/anayuki/",origin+"/applause/wicked/"];
 for(const work of works){
  const pages=await inspect(work);
  for(const price of pages.filter(l=>/料金|price/u.test(l.text+" "+l.url)).slice(0,2))await inspect(price.url);

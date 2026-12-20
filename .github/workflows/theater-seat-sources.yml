@@ -53,7 +53,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ticket-research
-          key: official-ticket-proof-v2
+          key: official-ticket-proof-v3
       - run: node scripts/theater-ticket-sources.mjs
 
   ocr-dependencies:
@@ -66,3 +66,12 @@ jobs:
           node-version: '22'
       - run: npm install --package-lock-only --ignore-scripts --save-exact tesseract.js@6.0.1
       - run: node --input-type=module -e 'import fs from "node:fs"; console.log("OCR_PACKAGE_LOCK "+JSON.stringify(JSON.parse(fs.readFileSync("package-lock.json","utf8")))); console.log("OCR_PACKAGE "+JSON.stringify(JSON.parse(fs.readFileSync("package.json","utf8"))));'
+      - name: Inspect pinned local language data packages
+        run: |
+          node --input-type=module <<'NODE'
+          import {execFileSync} from "node:child_process";
+          for(const name of ["@tesseract.js-data/eng","@tesseract.js-data/jpn"]){
+            const data=JSON.parse(execFileSync("npm",["pack","--dry-run","--json","--ignore-scripts",name+"@1.0.0"],{encoding:"utf8"}))[0];
+            console.log("OCR_DATA_PACKAGE "+JSON.stringify({name,version:data.version,integrity:data.integrity,files:data.files.map(f=>({path:f.path,size:f.size}))}));
+          }
+          NODE
