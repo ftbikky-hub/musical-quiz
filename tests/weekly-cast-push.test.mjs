@@ -202,3 +202,37 @@ test("failed receipt HTTP response is persisted and replayed on the next foregro
  assert.equal(rows.size,0);assert.equal(shows,1);
  assert.equal(sent.length,4);
 });
+
+for (const enabled of [true,false]) test("foreground recovery preserves audience and only rotates an enabled stale-key subscription "+enabled,async()=>{
+ const {reconcileCastPush}=await import("../app/cast/weekly/push-client.ts");
+ const originals=new Map(["navigator","window","Notification","fetch"].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
+ const calls=[];let unsubscribed=false,rotated=false;
+ const old={endpoint:"https://web.push.apple.com/old",options:{applicationServerKey:new Uint8Array([1]).buffer},
+   unsubscribe:async()=>{unsubscribed=true;return true},toJSON:()=>({endpoint:"https://web.push.apple.com/old",keys:{}})};
+ const renewed={endpoint:"https://web.push.apple.com/new",options:{applicationServerKey:new Uint8Array(65).fill(2).buffer},
+   toJSON:()=>({endpoint:"https://web.push.apple.com/new",keys:{}})};
+ const registration={active:{postMessage:(message,ports)=>{ports?.[0]?.postMessage({version:"2026-12-20.1"})}},
+   update:async()=>{},pushManager:{getSubscription:async()=>old,subscribe:async()=>{rotated=true;return renewed}}};
+ const globals={
+   navigator:{serviceWorker:{register:async(_,options)=>{assert.equal(options.scope,"/cast/");assert.equal(options.updateViaCache,"none");return registration}}},
+   window:{PushManager:function(){},Notification:{}},Notification:{permission:"granted"},
+   fetch:async(_,options)=>{
+     const body=JSON.parse(options.body);calls.push(body);
+     return new Response(JSON.stringify(body.action==="status"&&enabled?{id:"device",audience:"all",deliveries:[]}:null),{status:200,headers:{"Content-Type":"application/json"}});
+   },
+ };
+ try {
+   for(const [k,v] of Object.entries(globals))Object.defineProperty(globalThis,k,{configurable:true,writable:true,value:v});
+   const result=await reconcileCastPush(btoa(String.fromCharCode(...new Uint8Array(65).fill(2))));
+   assert.equal(unsubscribed,enabled);assert.equal(rotated,enabled);
+   const saved=calls.find(c=>c.action==="subscribe");
+   if(enabled) {
+     assert.equal(saved.audience,"all");assert.equal(saved.previousEndpoint,old.endpoint);
+     assert.equal(saved.endpoint,renewed.endpoint);assert.equal(result.endpoint,renewed.endpoint);
+   } else {assert.equal(saved,undefined);assert.equal(result,null)}
+ } finally {
+   for(const [k,descriptor] of originals) {
+     if(descriptor)Object.defineProperty(globalThis,k,descriptor);else delete globalThis[k];
+   }
+ }
+});
