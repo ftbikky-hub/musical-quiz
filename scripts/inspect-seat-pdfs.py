@@ -32,10 +32,13 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
      for ch in span["chars"]:chars.append({"c":ch["c"],"origin":ch["origin"],"bbox":ch["bbox"],"font":span["font"],"size":span["size"],"dir":line["dir"]})
   print("CHAR_SAMPLE "+json.dumps(chars[4:45],ensure_ascii=False),flush=True)
 
- if source["file"]=="40230084.pdf":
+ if source["file"] in ("40230084.pdf","40230065.pdf","40240092_3.pdf"):
   import math
+  autumn=source["file"]=="40240092_3.pdf"
+  seat_size=(5.4,5.9) if autumn else (4.9,5.4)
+  label_size=(8.0,8.7) if autumn else (7.3,7.9)
   page=doc[0]
-  digits={chr(0xf6be+i):str(i) for i in range(10)}
+  digits={chr((0xf6b1 if autumn else 0xf6be)+i):str(i) for i in range(10)}
   def decode(s):return "".join(digits.get(c,c) for c in s)
   polygons=[]
   for drawing in page.get_drawings():
@@ -60,14 +63,23 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    crosses=[(poly[(i+1)%4][0]-poly[i][0])*(point[1]-poly[i][1])-(poly[(i+1)%4][1]-poly[i][1])*(point[0]-poly[i][0]) for i in range(4)]
    return all(v>=-.5 for v in crosses) or all(v<=.5 for v in crosses)
   label=[]
+  label_codes=set()
+  for bb in page.get_text("rawdict")["blocks"]:
+   for ll in bb.get("lines",[]):
+    for ss in ll["spans"]:
+     if label_size[0]<ss["size"]<label_size[1]:
+      label_codes.update(c["c"] for c in ss["chars"] if 0xf000<=ord(c["c"])<=0xffff)
+  if len(label_codes)!=10 or max(map(ord,label_codes))-min(map(ord,label_codes))!=9:raise RuntimeError("Unverified row-label digit font")
+  row_digits={chr(min(map(ord,label_codes))+i):str(i) for i in range(10)}
+  def row_decode(s):return "".join(row_digits.get(c,c) for c in s)
   unassigned=[]
   for block in page.get_text("rawdict")["blocks"]:
    for line in block.get("lines",[]):
     for span in line["spans"]:
-     text=decode("".join(c["c"] for c in span["chars"])).strip()
-     if 7.3<span["size"]<7.9 and text.isdecimal() and 1<=int(text)<=30:
+     text=row_decode("".join(c["c"] for c in span["chars"])).strip()
+     if label_size[0]<span["size"]<label_size[1] and text.isdecimal() and 1<=int(text)<=30:
       label.append({"row":int(text),"point":span["origin"]})
-     if 4.9<span["size"]<5.4:
+     if seat_size[0]<span["size"]<seat_size[1]:
       for char in span["chars"]:
        if char["c"] not in digits:continue
        matches=[p for p in polygons if inside(char["origin"],p["points"])]
@@ -97,6 +109,8 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    if len(columns)!=2:raise RuntimeError("Expected two independently printed aisle label columns")
    cuts=[statistics.median(xs) for xs in columns]
    rows=sorted(set(l["row"] for l in labs))
+   expected=list(range(3,23 if autumn else 27)) if floor==1 else list(range(1,12 if autumn else 16))
+   if rows!=expected:raise RuntimeError("Printed row labels do not match the reviewed official figure")
    for block in range(3):
     members=[p for p in numbered if (1 if p["center"][1]<split else 2)==floor and sum(p["center"][0]>x for x in cuts)==block]
     slopes=[]
@@ -132,7 +146,8 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
     mx=(a[0]+b[0])/2;my=(a[1]+b[1])/2
     # Look on both sides of the exact PDF outline to tolerate anti-aliasing.
     if min(gray(mx+dx,my+dy) for dx in (-.25,0,.25) for dy in (-.25,0,.25))<170:edge_hits+=1
-   reason="covered_dark" if sum(v>80 for v in brightness)<3 else "covered_outline" if edge_hits<3 else None
+   reason="covered_dark" if sum(v>80 for v in brightness)<3 else None
+   # Pricing legends can cover outlines, but the PDF still explicitly carries the seat polygon and number.
    if reason:excluded.append(dict(seat,reason=reason))
    else:visible.append(seat)
   print("VISIBILITY_CHECK "+json.dumps({"source":source["file"],"visible":len(visible),"excluded":len(excluded),"excludedBy":collections.Counter(s["reason"] for s in excluded),"examples":[{"floor":s["floor"],"row":s["row"],"number":s["number"],"reason":s["reason"]} for s in excluded[:25]]}),flush=True)
