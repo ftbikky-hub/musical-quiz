@@ -31,6 +31,7 @@ export function SharedLogin({target}:{target:string}) {
     <label className="block">メールアドレス<input className="block border rounded-lg p-3 w-full" type="email" name="email" autoComplete="username" required/></label>
     <label className="block">パスワード<input className="block border rounded-lg p-3 w-full" type="password" name="password" autoComplete="current-password" required/></label>
     <button disabled={busy} className="bg-violet-900 text-white rounded-lg p-3 w-full">{busy?"確認中…":"ログイン"}</button>
+    <button type="button" disabled={busy} className="border border-violet-300 rounded-lg p-3 w-full" onClick={()=>{setBusy(true);void supabase.auth.signInWithOAuth({provider:"github",options:{redirectTo:window.location.origin+"/login?redirectTo="+encodeURIComponent(safeReturn(target))}}).then(({error})=>{if(error){setMessage("GitHubログインを開始できません。");setBusy(false)}})}}>既存のGitHubアカウントで続ける</button>
     <p role="status">{message}</p>
     <p className="text-sm">観劇履歴・予定・写真で同じログインを利用します。</p>
     <a href="/cast/weekly?tab=alerts" className="text-sm underline">既存の所有者パスワードを設定・再設定する</a>

@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { authClient } from "@/lib/weekly-cast/owner";
 import { SHARED_SESSION_COOKIE } from "@/lib/shared-auth-cookie";
+import {supabaseAdmin} from "@/lib/supabase/admin";
 import { redirect } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
 import { JOURNAL_MEMBER_COOKIE, isMemberId, journalRedirectTarget } from "./member-names";
@@ -36,7 +37,10 @@ export async function getCurrentJournalMember(): Promise<JournalMember | null> {
   const token = (await cookies()).get(SHARED_SESSION_COOKIE)?.value;
   if (!token) return null;
   const {data,error} = await authClient().auth.getUser(token);
-  return !error && data.user ? findJournalMember(data.user.id) : null;
+  if(error||!data.user||!supabaseAdmin)return null;
+  const binding=await supabaseAdmin.rpc("journal_member_for_auth",{p_auth_user_id:data.user.id});
+  if(binding.error||typeof binding.data!=="string")return null;
+  return findJournalMember(binding.data);
 }
 
 export async function requireJournalMember(redirectTo = "/theater-log"): Promise<JournalMember> {

@@ -15,6 +15,7 @@ const api=http.createServer(async(req,res)=>{
   res.statusCode=401;return res.end(JSON.stringify({message:"Invalid token"}));
  }
  let result=[];
+ if(url.pathname==="/rest/v1/rpc/journal_member_for_auth")result=user;
  if(url.pathname==="/rest/v1/profiles")result=[{id:user,display_name:"確認用",avatar_url:null}];
  if(url.pathname==="/rest/v1/theater_logs")result=rows.filter(r=>url.searchParams.get("user_id")==="eq."+r.user_id);
  if(url.pathname==="/rest/v1/activity_records")result=[{id:"00000000-0000-4000-8000-000000000020",kind:"concert",date:today,time:null,title:"取り込み候補",venue:"試験会場",source_plan_id:null}];

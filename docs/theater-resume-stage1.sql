@@ -1,4 +1,25 @@
 -- Additive resume data; the explicit ACL/RLS change closes the former public journal.
+create schema if not exists theatre_private;
+revoke all on schema theatre_private from public,anon;
+grant usage on schema theatre_private to authenticated,service_role;
+create table theatre_private.journal_bindings(
+ auth_user_id uuid primary key references auth.users(id) on delete cascade,
+ journal_user_id uuid not null unique references auth.users(id) on delete cascade,
+ created_at timestamptz not null default now()
+);
+alter table theatre_private.journal_bindings enable row level security;
+revoke all on theatre_private.journal_bindings from public,anon,authenticated,service_role;
+grant select on theatre_private.journal_bindings to service_role;
+-- This narrowly scoped private definer returns only the current verified identity's binding.
+create function theatre_private.current_journal_owner() returns uuid language sql stable security definer set search_path=''
+as $select coalesce((select journal_user_id from theatre_private.journal_bindings where auth_user_id=(select auth.uid())),(select auth.uid()))$;
+revoke all on function theatre_private.current_journal_owner() from public,anon,service_role;
+grant execute on function theatre_private.current_journal_owner() to authenticated;
+create function public.journal_member_for_auth(p_auth_user_id uuid) returns uuid language sql stable security invoker set search_path=''
+as $select coalesce((select journal_user_id from theatre_private.journal_bindings where auth_user_id=p_auth_user_id),p_auth_user_id)$;
+revoke all on function public.journal_member_for_auth(uuid) from public,anon,authenticated;
+grant execute on function public.journal_member_for_auth(uuid) to service_role;
+
 alter table public.theater_logs
  add column start_time time,
  add column category text not null default 'その他' check(category in ('劇団四季','東宝','ホリプロ','2.5次元','その他')),
@@ -20,13 +41,13 @@ drop policy if exists "public read theater_log_casts" on public.theater_log_cast
 drop policy if exists "public read theater_log_photos" on public.theater_log_photos;
 drop policy if exists "public read theater_log_companions" on public.theater_log_companions;
 revoke select on public.theater_logs,public.theater_log_casts,public.theater_log_photos,public.theater_log_companions from anon;
-create policy resume_owner_read on public.theater_logs for select to authenticated using((select auth.uid())=user_id);
+create policy resume_owner_read on public.theater_logs for select to authenticated using((select theatre_private.current_journal_owner())=user_id);
 create policy resume_cast_owner_read on public.theater_log_casts for select to authenticated
- using(exists(select 1 from public.theater_logs l where l.id=log_id and l.user_id=(select auth.uid())));
+ using(exists(select 1 from public.theater_logs l where l.id=log_id and l.user_id=(select theatre_private.current_journal_owner())));
 create policy resume_photo_owner_read on public.theater_log_photos for select to authenticated
- using(exists(select 1 from public.theater_logs l where l.id=log_id and l.user_id=(select auth.uid())));
+ using(exists(select 1 from public.theater_logs l where l.id=log_id and l.user_id=(select theatre_private.current_journal_owner())));
 create policy resume_companion_owner_read on public.theater_log_companions for select to authenticated
- using(exists(select 1 from public.theater_logs l where l.id=log_id and l.user_id=(select auth.uid())));
+ using(exists(select 1 from public.theater_logs l where l.id=log_id and l.user_id=(select theatre_private.current_journal_owner())));
 update storage.buckets set public=false where id='theater-photos';
 
 create function public.save_theater_resume(p_user_id uuid,p_doc jsonb) returns uuid
