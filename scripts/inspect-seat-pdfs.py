@@ -84,20 +84,38 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   ys=sorted(set(round(p["center"][1],2) for p in numbered))
   gap=max(zip(ys,ys[1:]),key=lambda pair:pair[1]-pair[0]);split=sum(gap)/2
   for lab in label:lab["floor"]=1 if lab["point"][1]<split else 2
-  unknown=[];seats=[]
-  for poly in numbered:
-   floor=1 if poly["center"][1]<split else 2
+  # Each side block has its own real row slope. Match complete row bands to the
+  # printed aisle labels; do not project a horizontal centre label onto angled seats.
+  import statistics
+  seats=[];unknown=[]
+  for floor in (1,2):
    labs=[l for l in label if l["floor"]==floor]
-   # Choose the physically adjacent aisle's row-label column, then project the actual seat-row orientation.
-   nearestX=min(abs(l["point"][0]-poly["center"][0]) for l in labs)
-   labs=[l for l in labs if abs(l["point"][0]-poly["center"][0])<=nearestX+5]
-   edges=[(poly["points"][(i+1)%4][0]-poly["points"][i][0],poly["points"][(i+1)%4][1]-poly["points"][i][1]) for i in range(4)]
-   edge=next(e for e in edges if e[0]>0 and abs(e[0])>abs(e[1]))
-   slope=edge[1]/edge[0]
-   candidates=sorted(((abs(poly["origin"][1]-l["point"][1]-slope*(poly["origin"][0]-l["point"][0])),l["row"]) for l in labs))
-   if candidates and candidates[0][0]<3:
-    seats.append({"floor":str(floor),"row":str(candidates[0][1]),"number":str(poly["number"]),"points":[[round(x,3),round(y,3)] for x,y in poly["points"]],"residual":round(candidates[0][0],3)})
-   else:unknown.append({"center":poly["center"],"number":poly["number"],"best":candidates[:2]})
+   columns=[]
+   for x in sorted(l["point"][0] for l in labs):
+    if not columns or x-columns[-1][-1]>6:columns.append([x])
+    else:columns[-1].append(x)
+   if len(columns)!=2:raise RuntimeError("Expected two independently printed aisle label columns")
+   cuts=[statistics.median(xs) for xs in columns]
+   rows=sorted(set(l["row"] for l in labs))
+   for block in range(3):
+    members=[p for p in numbered if (1 if p["center"][1]<split else 2)==floor and sum(p["center"][0]>x for x in cuts)==block]
+    slopes=[]
+    for poly in members:
+     edges=[(poly["points"][(i+1)%4][0]-poly["points"][i][0],poly["points"][(i+1)%4][1]-poly["points"][i][1]) for i in range(4)]
+     edge=next(e for e in edges if e[0]>0 and abs(e[0])>abs(e[1]))
+     slopes.append(edge[1]/edge[0])
+    slope=statistics.median(slopes)
+    ordered=sorted(members,key=lambda p:p["center"][1]-slope*p["center"][0])
+    bands=[]
+    for p in ordered:
+     ordinate=p["center"][1]-slope*p["center"][0]
+     if not bands or ordinate-bands[-1][-1][0]>4:bands.append([])
+     bands[-1].append((ordinate,p))
+    if len(bands)!=len(rows):raise RuntimeError(f"Official row-band mismatch: floor {floor} block {block}: {len(bands)} vs {len(rows)}")
+    for row,band in zip(rows,bands):
+     if max(v for v,p in band)-min(v for v,p in band)>1:raise RuntimeError("Non-collinear seat band")
+     for ordinate,poly in band:
+      seats.append({"floor":str(floor),"row":str(row),"number":str(poly["number"]),"block":str(block+1),"points":[[round(x,3),round(y,3)] for x,y in poly["points"]]})
   keys=[(s["floor"],s["row"],s["number"]) for s in seats]
   counts=collections.Counter((s["floor"],s["row"]) for s in seats)
   print("EXTRACTION_CHECK "+json.dumps({"polygons":len(polygons),"numbered":len(numbered),"assigned":len(seats),"unknown":len(unknown),"unassignedGlyphs":len(unassigned),"unique":len(set(keys)),"floorGap":gap,"rowCounts":[[list(k),v] for k,v in sorted(counts.items())],"unknownExamples":unknown[:12]},ensure_ascii=False),flush=True)
