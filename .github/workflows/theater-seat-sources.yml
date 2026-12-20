@@ -5,6 +5,8 @@ on:
       - 'scripts/theater-seat-sources.mjs'
       - 'scripts/inspect-seat-pdfs.py'
       - 'scripts/seat-structure.py'
+      - 'scripts/extract-jiyu-seats.py'
+      - 'scripts/theater-ticket-sources.mjs'
       - '.github/workflows/theater-seat-sources.yml'
 permissions:
   contents: read
@@ -28,6 +30,25 @@ jobs:
       - run: |
           python3 -m venv .seat-venv
           .seat-venv/bin/pip install PyMuPDF==1.26.6
+      - name: Inspect outlined Jiyu numerals against the official first row
+        run: .seat-venv/bin/python scripts/extract-jiyu-seats.py
+        continue-on-error: true
       - run: .seat-venv/bin/python scripts/inspect-seat-pdfs.py
 
       - run: .seat-venv/bin/python scripts/seat-structure.py
+
+  ticket-sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/cache@v4
+        with:
+          path: ticket-research
+          key: official-ticket-proof-v1
+      - run: node scripts/theater-ticket-sources.mjs
