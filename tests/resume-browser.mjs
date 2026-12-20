@@ -1,6 +1,6 @@
 import http from "node:http";
 import {spawn} from "node:child_process";
-import {mkdir} from "node:fs/promises";
+import {mkdir,readFile} from "node:fs/promises";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
 const user="00000000-0000-4000-8000-000000000001",other="00000000-0000-4000-8000-000000000002";
@@ -39,6 +39,7 @@ try{
   await page.setViewportSize({width,height});await page.goto("http://127.0.0.1:3000/theater-log");await page.getByRole("heading",{name:"私の観劇履歴書",exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,"horizontal overflow "+name);
   await page.screenshot({path:"artifacts/resume/"+name+".png",fullPage:true});
+  if(name==="iphone")console.log("RESUME_PREVIEW "+JSON.stringify({name,png:(await readFile("artifacts/resume/"+name+".png")).toString("base64")}));
  }
  await page.getByRole("link",{name:"＋ 手動で記録する"}).click();
  await page.getByLabel("観劇日",{exact:true}).fill(today);

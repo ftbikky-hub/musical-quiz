@@ -326,7 +326,8 @@ export async function createSignedUploadUrl(logId: string, ext: string) {
   const existing=await requireAdmin().from("theater_logs").select("user_id").eq("id",logId).maybeSingle();
   if(existing.error || (existing.data && existing.data.user_id!==userId))throw new Error("この記録へ写真を追加できません");
   const admin = requireAdmin();
-  const safeExt = ext.replace(/[^a-zA-Z0-9]/g, "") || "jpg";
+  const safeExt = ext.replace(/[^a-zA-Z0-9]/g, "").toLowerCase() || "jpg";
+  if(!["jpg","jpeg","png","webp","gif","avif"].includes(safeExt))throw new Error("画像形式を確認してください");
   const path = `${userId}/${logId}/${crypto.randomUUID()}.${safeExt}`;
 
   const { data, error } = await admin.storage

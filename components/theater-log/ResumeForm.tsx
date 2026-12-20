@@ -22,12 +22,12 @@ export function ResumeForm({initial}:{initial?:ResumeRow}){
   {error&&<p role="alert">{error}</p>}
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
    {field("watched_on","観劇日","date")}{field("start_time","開演時刻","time")}
-   <label>公演回<select name="performance_slot" defaultValue={initial?.performance_slot||""}><option value="">未確認</option><option value="matinee">マチネ</option><option value="soiree">ソワレ</option><option value="other">その他</option></select></label>
-   <label>観劇状態<select name="attendance_status" defaultValue={initial?.attendance_status||"planned"}>
+   <label>公演回<select aria-label="公演回" name="performance_slot" defaultValue={initial?.performance_slot||""}><option value="">未確認</option><option value="matinee">マチネ</option><option value="soiree">ソワレ</option><option value="other">その他</option></select></label>
+   <label>観劇状態<select aria-label="観劇状態" name="attendance_status" defaultValue={initial?.attendance_status||"planned"}>
     <option value="planned">予定</option><option value="attended">観劇済み（本人確認）</option><option value="resale">リセール</option><option value="cancelled">キャンセル</option><option value="lost">落選</option><option value="deadline">申込締切</option></select></label>
    {field("work_title","作品名")}{field("theater","劇場名")}
-   <label>カテゴリー<select name="category" defaultValue={initial?.category||"その他"}>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
-   <label>公演種別<select name="event_kind" defaultValue={initial?.event_kind||"musical"}><option value="musical">ミュージカル</option><option value="concert">コンサート</option><option value="play">舞台</option><option value="other">その他</option></select></label>
+   <label>カテゴリー<select aria-label="カテゴリー" name="category" defaultValue={initial?.category||"その他"}>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
+   <label>公演種別<select aria-label="公演種別" name="event_kind" defaultValue={initial?.event_kind||"musical"}><option value="musical">ミュージカル</option><option value="concert">コンサート</option><option value="play">舞台</option><option value="other">その他</option></select></label>
   </div>
   <fieldset><legend>座席とチケット</legend><div className="grid grid-cols-2 gap-3">{Object.entries({seat_floor:"座席階",seat_row:"列（英字対応）",seat_number:"番号",seat_class:"席種"}).map(([key,label])=><label key={key}>{label}<input name={key} value={seat[key as keyof typeof seat]} onChange={e=>setSeat({...seat,[key]:e.target.value})}/></label>)}</div><p>{seatLabel(seat)||initial?.seat||"座席未登録"}</p>{field("paid_amount","実際の支払金額（円）","number")}<small>参考価格とは分けて集計します。未入力は0円として扱いません。</small></fieldset>
   <fieldset><legend>自分で確認したキャスト</legend>
