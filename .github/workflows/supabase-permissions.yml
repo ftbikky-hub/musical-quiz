@@ -51,7 +51,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run test:supabase
       - name: Lint acquisition reliability code
-        run: npx eslint lib/weekly-cast/verify.ts lib/weekly-cast/cron-auth.ts app/cast/weekly/scheduled/route.ts lib/weekly-cast/model.ts lib/weekly-cast/source.ts lib/weekly-cast/push.ts app/cast/weekly/push/route.ts app/cast/weekly/push/receipt/route.ts app/cast/weekly/alert-controls.tsx app/cast/weekly/view.tsx lib/weekly-cast/reliability.ts lib/weekly-cast/schedule.ts lib/weekly-cast/run.ts lib/weekly-cast/health.ts app/cast/weekly/health/route.ts app/cast/weekly/admin.tsx
+        run: npx eslint app/cast/weekly/push-client.ts app/cast/weekly/page.tsx next.config.ts lib/weekly-cast/verify.ts lib/weekly-cast/cron-auth.ts app/cast/weekly/scheduled/route.ts lib/weekly-cast/model.ts lib/weekly-cast/source.ts lib/weekly-cast/push.ts app/cast/weekly/push/route.ts app/cast/weekly/push/receipt/route.ts app/cast/weekly/alert-controls.tsx app/cast/weekly/view.tsx lib/weekly-cast/reliability.ts lib/weekly-cast/schedule.ts lib/weekly-cast/run.ts lib/weekly-cast/health.ts app/cast/weekly/health/route.ts app/cast/weekly/admin.tsx
       - name: Build with placeholder credentials
         run: npm run build -- --webpack
         env:
