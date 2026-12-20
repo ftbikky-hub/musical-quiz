@@ -3,7 +3,7 @@ import {spawn} from "node:child_process";
 import {mkdir,readFile} from "node:fs/promises";
 import assert from "node:assert/strict";
 import {chromium} from "playwright";
-const user="00000000-0000-4000-8000-000000000001",other="00000000-0000-4000-8000-000000000002";
+const authUser="00000000-0000-4000-8000-000000000001",user="00000000-0000-4000-8000-000000000002",other="00000000-0000-4000-8000-000000000003";
 const log="00000000-0000-4000-8000-000000000010",today=new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Tokyo"});
 const rows=[{id:log,user_id:user,watched_on:today,work_title:"舞台の記録",theater:"試験劇場",category:"その他",event_kind:"musical",attendance_status:"attended",start_time:"13:30:00",performance_slot:"matinee",paid_amount:10000,seat_floor:"1",seat_row:"3",seat_number:"65",seat_class:"S1",casts:[],photos:[],created_at:new Date().toISOString(),updated_at:new Date().toISOString()}];
 const api=http.createServer(async(req,res)=>{
@@ -11,11 +11,11 @@ const api=http.createServer(async(req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1"),body=raw?JSON.parse(raw):{};
  res.setHeader("Content-Type","application/json");res.setHeader("Access-Control-Allow-Origin","*");
  if(url.pathname==="/auth/v1/user"){
-  if(req.headers.authorization==="Bearer fixture-owner")return res.end(JSON.stringify({id:user,email:"fixture@example.invalid",aud:"authenticated",role:"authenticated",created_at:"2026-01-01T00:00:00Z"}));
+  if(req.headers.authorization==="Bearer fixture-owner")return res.end(JSON.stringify({id:authUser,email:"fixture@example.invalid",aud:"authenticated",role:"authenticated",created_at:"2026-01-01T00:00:00Z"}));
   res.statusCode=401;return res.end(JSON.stringify({message:"Invalid token"}));
  }
  let result=[];
- if(url.pathname==="/rest/v1/rpc/journal_member_for_auth")result=user;
+ if(url.pathname==="/rest/v1/rpc/journal_member_for_auth")result=body.p_auth_user_id===authUser?user:body.p_auth_user_id;
  if(url.pathname==="/rest/v1/profiles")result=[{id:user,display_name:"確認用",avatar_url:null}];
  if(url.pathname==="/rest/v1/theater_logs")result=rows.filter(r=>url.searchParams.get("user_id")==="eq."+r.user_id);
  if(url.pathname==="/rest/v1/activity_records")result=[{id:"00000000-0000-4000-8000-000000000020",kind:"concert",date:today,time:null,title:"取り込み候補",venue:"試験会場",source_plan_id:null}];

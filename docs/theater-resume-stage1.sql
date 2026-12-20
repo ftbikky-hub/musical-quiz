@@ -12,11 +12,11 @@ revoke all on theatre_private.journal_bindings from public,anon,authenticated,se
 grant select on theatre_private.journal_bindings to service_role;
 -- This narrowly scoped private definer returns only the current verified identity's binding.
 create function theatre_private.current_journal_owner() returns uuid language sql stable security definer set search_path=''
-as $select coalesce((select journal_user_id from theatre_private.journal_bindings where auth_user_id=(select auth.uid())),(select auth.uid()))$;
+as $$select coalesce((select journal_user_id from theatre_private.journal_bindings where auth_user_id=(select auth.uid())),(select auth.uid()))$$;
 revoke all on function theatre_private.current_journal_owner() from public,anon,service_role;
 grant execute on function theatre_private.current_journal_owner() to authenticated;
 create function public.journal_member_for_auth(p_auth_user_id uuid) returns uuid language sql stable security invoker set search_path=''
-as $select coalesce((select journal_user_id from theatre_private.journal_bindings where auth_user_id=p_auth_user_id),p_auth_user_id)$;
+as $$select coalesce((select journal_user_id from theatre_private.journal_bindings where auth_user_id=p_auth_user_id),p_auth_user_id)$$;
 revoke all on function public.journal_member_for_auth(uuid) from public,anon,authenticated;
 grant execute on function public.journal_member_for_auth(uuid) to service_role;
 
