@@ -75,5 +75,15 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    x=sum(p[0] for p in s["points"])/4;y=sum(p[1] for p in s["points"])/4
    values=[gray(x+(px-x)*a,y+(py-y)*a) for px,py in s["points"] for a in (.15,.35,.55)]
    (masked if sum(v>180 for v in values)<3 else visible).append(s)
+  review=json.loads(Path("docs/seat-review/maihama-15730073.json").read_text())
+  if source["sha256"]!=review["sourceSha256"]:raise RuntimeError("Official source changed; visual transcription must be reviewed again")
+  wanted={(row,str(n)) for row,ranges in review["normalRanges"].items() for start,end in ranges for n in range(start,end+1)}
+  indexed={(s["row"],s["number"]):s for s in seats}
+  missing=sorted(wanted-set(indexed))
+  if missing:raise RuntimeError("Transcribed normal cells missing from PDF: "+str(missing))
+  raster_false_negatives=[{"row":s["row"],"number":s["number"]} for s in masked if (s["row"],s["number"]) in wanted]
+  visible=[s for s in seats if (s["row"],s["number"]) in wanted]
+  masked=[s for s in seats if (s["row"],s["number"]) not in wanted]
+  print("MAIHAMA_TRANSCRIPTION_CHECK "+json.dumps({"visible":len(visible),"unavailableCandidates":len(masked),"rasterFalseNegatives":raster_false_negatives,"missing":missing}),flush=True)
   print("MAIHAMA_REVIEW_CANDIDATE "+json.dumps({"source":source,"viewBox":list(page.rect),"seats":visible,"unavailableSeats":masked},ensure_ascii=False),flush=True)
  except Exception as exc:print("MAIHAMA_RESEARCH_UNRESOLVED "+json.dumps({"reason":str(exc)}),flush=True)
