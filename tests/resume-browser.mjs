@@ -181,6 +181,13 @@ try{
  await page.getByRole("button",{name:"履歴書に保存",exact:true}).click();
  await page.getByRole("heading",{name:"アナと雪の女王",exact:true}).waitFor();
  assert.equal(rows.length,5,"OCR edit reuses original performance");
+ await page.goto("http://127.0.0.1:3000/plans/"+planId+"/edit");
+ await page.getByLabel("作品名",{exact:true}).fill("アナ雪");
+ await page.getByRole("option",{name:"アナと雪の女王",exact:true}).click();
+ await page.getByRole("button",{name:"予定を保存する",exact:true}).click();
+ await page.waitForURL("http://127.0.0.1:3000/plans");
+ assert.equal(plans[0].catalog_work_id,frozen.id,"manual plan edit attaches the existing master");
+ assert.equal(plans[0].source_uid,"calendar-fixture","manual master selection preserves calendar identity");
  await page.goto("http://127.0.0.1:3000/theater-seats?plan="+planId);
  await page.getByLabel("登録する座席",{exact:true}).selectOption("both");
  await page.getByRole("button",{name:/^私：/}).click();
