@@ -50,9 +50,11 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   label_size=(6.8,7.2)
   page=doc[0]
   codes={c["c"] for b in page.get_text("rawdict")["blocks"] for l in b.get("lines",[]) for s in l["spans"] if seat_size[0]<s["size"]<seat_size[1] for c in s["chars"] if 0xf000<=ord(c["c"])<0xffff}
-  if codes and (len(codes)!=10 or max(map(ord,codes))-min(map(ord,codes))!=9):raise RuntimeError("Unverified numeric font")
+  # Verified against the source's printed centre row 2: 14 through 28.
+  numeric_codes={chr(0xf6b1+i) for i in range(10)}
+  if not numeric_codes.issubset(codes):raise RuntimeError(f"Missing calibrated digits: {sorted(codes)}")
   digits={str(i):str(i) for i in range(10)}
-  if codes:digits.update({chr(min(map(ord,codes))+i):str(i) for i in range(10)})
+  digits.update({chr(0xf6b1+i):str(i) for i in range(10)})
   def decode(s):return "".join(digits.get(c,c) for c in s)
   polygons=[]
   for drawing in page.get_drawings():
@@ -179,6 +181,8 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   keys=[(s["floor"],s["row"],s["number"]) for s in seats]
   counts=collections.Counter((s["floor"],s["row"]) for s in seats)
   print("EXTRACTION_CHECK "+json.dumps({"polygons":len(polygons),"numbered":len(numbered),"assigned":len(seats),"unknown":len(unknown),"unassignedGlyphs":len(unassigned),"unique":len(set(keys)),"floorGap":gap,"rowCounts":[[list(k),v] for k,v in sorted(counts.items())],"unknownExamples":unknown[:12]},ensure_ascii=False),flush=True)
+  centre=sorted(int(s["number"]) for s in seats if s["floor"]=="1" and s["row"]=="2" and s["block"]=="2")
+  if centre!=list(range(14,29)):raise RuntimeError(f"First printed row calibration failed: {centre}")
   print("MTG_EXTRACTED_SEATS "+json.dumps({"source":source,"viewBox":list(page.rect),"rowLabels":[{"floor":str(l["floor"]),"row":str(l["row"]),"x":round(l["point"][0],3),"y":round(l["point"][1],3)} for l in label],"seats":seats,"unavailableSeats":excluded},ensure_ascii=False),flush=True)
   
  except Exception as exc:
