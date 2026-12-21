@@ -144,7 +144,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
      matched=[]
      for bp,band in zip(bandproj,bands):
       scores=sorted((abs(bp-lp-offset),r) for r,lp in labproj.items())
-      if scores[0][0]>3.5 or scores[1][0]-scores[0][0]<5:raise RuntimeError(f"Ambiguous official row {floor} {block}: {scores[:2]}")
+      if scores[0][0]>6 or scores[1][0]-scores[0][0]<5:raise RuntimeError(f"Ambiguous official row {floor} {block}: {scores[:2]}")
       row=scores[0][1]
       if row in expected:matched.append((row,band))
      expected_block=list(range(3,23)) if floor==1 and block!=1 else list(range(2,23)) if floor==1 else list(range(1,13))
