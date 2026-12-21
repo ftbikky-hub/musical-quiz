@@ -20,6 +20,7 @@ reviewedMigrations.push('migrations/20261220143751_theater_resume_stage1.sql');
 reviewedMigrations.push('migrations/20261220152303_theater_resume_seat_layouts.sql');
 reviewedMigrations.push('migrations/20261221090157_theater_resume_attendees.sql');
 reviewedMigrations.push('migrations/20261221091200_theater_resume_occasion.sql');
+reviewedMigrations.push('migrations/20261221173232_theater_catalog_and_plan_seats.sql');
 const operations = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
 const readonly = { anon: ['SELECT'], authenticated: ['SELECT'], service_role: [] };
 const expectations = {

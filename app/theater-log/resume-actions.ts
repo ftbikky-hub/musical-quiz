@@ -1,10 +1,11 @@
 "use server";
 import {redirect} from "next/navigation";
 import {revalidatePath} from "next/cache";
-import {resumeStore,listResume,resumeCandidates,enrichResumeCast} from "@/lib/theater-resume/store";
-import {categories,kinds,statuses,validDay,normalizeTime,money,seatLabel,nameKey,validateAttendeeSeats,type Attendance} from "@/lib/theater-resume/model";
+import {resumeStore,listResume,enrichResumeCast} from "@/lib/theater-resume/store";
+import {categories,kinds,statuses,validDay,normalizeTime,money,seatLabel,validateAttendeeSeats,type Attendance} from "@/lib/theater-resume/model";
 import {seatLayouts} from "@/lib/theater-seats/layouts";
 import {matchesPerformance} from "@/lib/theater-seats/model";
+import {importResumeChunk} from "@/lib/theater-resume/import";
 import {tokyoDay} from "@/lib/weekly-cast/model";
 export async function saveResume(form:FormData){
  const {db,userId}=await resumeStore();
@@ -26,6 +27,7 @@ export async function saveResume(form:FormData){
  const seat={seat_floor:text("seat_floor",20),seat_row:text("seat_row",20),seat_number:text("seat_number",20),seat_class:text("seat_class",30)};
  const doc:Record<string,unknown>={id,watched_on:date,start_time:normalizeTime(text("start_time")),performance_slot:slot||null,
   work_title:text("work_title"),theater:text("theater")||null,category,event_kind:kind,attendance_status:status,
+  catalog_work_id:text("catalog_work_id")||null,catalog_theater_id:text("catalog_theater_id")||null,allow_new_work:form.get("allow_new_work")==="yes",allow_new_theater:form.get("allow_new_theater")==="yes",
   attendees,...seat,seat:seatLabel(seat)||text("legacy_seat"),paid_amount:money(form.get("paid_amount")),seat_layout_id:text("seat_layout_id",100)||null};
  if(doc.seat_layout_id&&!seatLayouts.some(l=>l.id===doc.seat_layout_id&&matchesPerformance(l,String(doc.work_title),String(doc.theater||""))))throw new Error("劇場と座席図の版を確認してください");
  for(const key of ["source_activity_id","source_plan_id"])if(form.has(key)){
@@ -42,40 +44,23 @@ export async function saveResume(form:FormData){
  if(form.has("photos_json")){
   const raw=text("photos_json",16000);doc.photos=JSON.parse(raw||"[]");
  }
- const result=await db.rpc("save_theater_visit",{p_user_id:userId,p_doc:doc});
+ const result=await db.rpc("save_theater_catalog_visit",{p_user_id:userId,p_doc:doc});
  if(result.error?.message.includes("Confirm cast"))throw new Error("公演の日時・作品・劇場を変える場合は、キャストを確認し直して確認欄にチェックしてください。");
  if(result.error)throw new Error(result.error.code==="23505"?"同じ公演の記録候補があります。既存の記録を開いて追加入力してください。":"保存できません。入力内容とDBの設定を確認してください。");
- const rows=await listResume(),row=rows.find(r=>r.id===result.data);
+ const rows=await listResume(),row=rows.find(r=>r.id===result.data.id);
  if(row)try{await enrichResumeCast(row)}catch{ /* Saved manual data remains; the detail page offers retry. */ }
- revalidatePath("/theater-log");redirect("/theater-log/"+result.data);
+ revalidatePath("/theater-log");redirect("/theater-log/"+result.data.id);
 }
 export async function importResume(form:FormData){
- const ids=form.getAll("source").map(String);if(!ids.length||ids.length>100)throw new Error("取り込む候補を選んでください");
- const session=await resumeStore(),{db,userId}=session,rows=await listResume(),imported=new Set<string>();
- const candidates=await resumeCandidates(rows,tokyoDay());
- const works=await db.from("shiki_works").select("title");if(works.error)throw new Error("作品を確認できません");
- const shiki=new Set(works.data.map(w=>nameKey(w.title)));
- for(const key of [...new Set(ids)]){
-  const candidate=candidates.find(c=>c.source+":"+c.sourceId===key);if(!candidate)continue;
-  const doc={id:crypto.randomUUID(),watched_on:candidate.date,start_time:candidate.time,performance_slot:null,
-   work_title:candidate.title,theater:candidate.venue||null,event_kind:candidate.kind==="concert"?"concert":"musical",
-   category:shiki.has(nameKey(candidate.title))?"劇団四季":"その他",attendance_status:candidate.suggestedStatus,
-   source_activity_id:candidate.source==="activity"?candidate.sourceId:null,source_plan_id:candidate.sourcePlanId};
-  const result=await db.rpc("save_theater_visit",{p_user_id:userId,p_doc:doc});
-  if(result.error)throw new Error(result.error.code==="23505"?"同日の記録との重複候補があります。登録済みの記録を確認してください。完了分は再登録されません。":"取り込みを完了できませんでした。完了分は再登録されません。");
-  if(doc.category==="劇団四季")imported.add(result.data);
- }
- let failed=false;
- if(imported.size)for(const row of (await listResume()).filter(r=>imported.has(r.id))){
-  try{await enrichResumeCast(row,session)}catch{failed=true}
- }
- revalidatePath("/theater-log");redirect("/theater-log"+(failed?"?castUpdate=pending":""));
+ const keys=[...new Set(form.getAll("source").map(String))];if(keys.length>100)throw new Error("一度に100件まで選択してください");if(!keys.length)throw new Error("取り込む候補を選んでください");
+ let failed=0;for(let n=0;n<keys.length;n+=3){const items=await importResumeChunk(keys.slice(n,n+3));failed+=items.filter(i=>i.status==="failed").length;}
+ revalidatePath("/theater-log");redirect("/theater-log?tab=history"+(failed?"&importFailed="+failed:""));
 }
 export async function confirmResume(form:FormData){
  const {db,userId}=await resumeStore(),id=String(form.get("id")||"");
  const rows=await listResume(),row=rows.find(r=>r.id===id);
  if(!row||row.watched_on>tokyoDay())throw new Error("観劇後に確認してください");
- const result=await db.rpc("save_theater_visit",{p_user_id:userId,p_doc:{...row,attendees:row.attendees?.filter(p=>p.active!==false).map(p=>({...p,status:p.status==="planned"?"attended":p.status})),casts:undefined,photos:undefined,attendance_status:"attended"}});
+ const result=await db.rpc("save_theater_catalog_visit",{p_user_id:userId,p_doc:{...row,attendees:row.attendees?.filter(p=>p.active!==false).map(p=>({...p,status:p.status==="planned"?"attended":p.status})),casts:undefined,photos:undefined,attendance_status:"attended"}});
  if(result.error)throw new Error("観劇済みを保存できません");
  try{await enrichResumeCast({...row,attendance_status:"attended"})}catch{}
  revalidatePath("/theater-log");redirect("/theater-log");

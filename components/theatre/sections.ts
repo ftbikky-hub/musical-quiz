@@ -8,5 +8,6 @@ export const sections = [
   { id: "lineup", href: "/lineup", label: "上演予定", english: "THE NEXT CURTAIN CALL", number: "07", note: "次の観劇を、見つけよう。楽しみな舞台が、またひとつ。" },
   { id: "plans", href: "/plans", label: "私の予定", english: "MY UPCOMING STAGES", number: "08", note: "次の拍手までの時間も、楽しみのひとつ。あなたの予定を、この手帳に。" },
   { id: "activity", href: "/activity", label: "行動記録", english: "MY DAYS & PLACES", number: "09", note: "好きに会いに行った日を、ひとつずつ。記録が、あなたの足跡になる。" },
+  {id:"seats",href:"/theater-seats",label:"劇場座席表",english:"THEATRE SEATING",number:"10",note:"公式座席図から、次の一席を。"},
 ] as const;
 export type SectionId = (typeof sections)[number]["id"] | "account";

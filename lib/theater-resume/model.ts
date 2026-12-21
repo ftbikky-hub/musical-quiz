@@ -7,6 +7,7 @@ export type ResumeStatus = typeof statuses[number];
 export type ResumeKind = typeof kinds[number];
 export type Session = "matinee" | "soiree" | "other" | null;
 export type ResumeRecord = {
+  catalog_work_id?:string|null;catalog_theater_id?:string|null;source_refs?:{source_kind:string;source_id:string}[];
   id: string; watched_on: string; performance_slot: Session; work_title: string;
   theater: string | null; start_time?: string | null; category?: string;
   event_kind?: ResumeKind; attendance_status?: ResumeStatus;
@@ -80,8 +81,9 @@ export function eventKey(record: Pick<ResumeRecord,"watched_on"|"work_title"|"th
   return [record.watched_on,nameKey(record.work_title),nameKey(record.theater || ""),time || session || "unknown"].join("|");
 }
 export function duplicateCandidate(a: ResumeRecord, b: ResumeRecord) {
-  if (a.watched_on !== b.watched_on || nameKey(a.work_title) !== nameKey(b.work_title) ||
-      nameKey(a.theater||"") !== nameKey(b.theater||"")) return "different";
+  const sameWork=a.catalog_work_id&&b.catalog_work_id?a.catalog_work_id===b.catalog_work_id:nameKey(a.work_title)===nameKey(b.work_title);
+  const sameTheater=a.catalog_theater_id&&b.catalog_theater_id?a.catalog_theater_id===b.catalog_theater_id:venueKey(a.theater||"")===venueKey(b.theater||"");
+  if (a.watched_on !== b.watched_on || !sameWork || !sameTheater) return "different";
   const at = normalizeTime(a.start_time), bt = normalizeTime(b.start_time);
   if (at && bt) return at === bt ? "same" : "different";
   const as = a.performance_slot && a.performance_slot !== "other" ? a.performance_slot : null;
@@ -95,10 +97,10 @@ export function contributes(record: ResumeRecord, today: string) {
 export function summarize(records: ResumeRecord[], today: string) {
   const distinct = new Map(records.map(record => [record.id, record]));
   const attended = [...distinct.values()].filter(record => contributes(record,today));
-  const by = (key: (r: ResumeRecord) => string) => {
-    const counts = new Map<string,number>();
-    attended.forEach(r => {const k=key(r);counts.set(k,(counts.get(k)||0)+1);});
-    return [...counts].map(([label,count])=>({label,count})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label,"ja"));
+  const by = (key: (r: ResumeRecord) => string,labelFor?: (r:ResumeRecord)=>string) => {
+    const counts = new Map<string,number>(),labels=new Map<string,string>();
+    attended.forEach(r => {const k=key(r);counts.set(k,(counts.get(k)||0)+1);labels.set(k,labelFor?labelFor(r):k);});
+    return [...counts].map(([key,count])=>({label:labels.get(key)||key,count})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label,"ja"));
   };
   
   const actors = new Map<string,{name:string;logs:Set<string>;roles:Map<string,Set<string>>}>();
@@ -123,7 +125,7 @@ export function summarize(records: ResumeRecord[], today: string) {
       return {group,rows:[...sums].map(([label,v])=>({label,...v})).sort((a,b)=>a.label.localeCompare(b.label,"ja"))};
     }),
     years:by(r=>r.watched_on.slice(0,4)),months:by(r=>r.watched_on.slice(0,7)),
-    works:by(r=>r.work_title),theaters:by(r=>r.theater||"未登録"),categories:by(r=>r.category||"未登録"),
+    works:by(r=>r.catalog_work_id||nameKey(r.work_title),r=>r.work_title),theaters:by(r=>r.catalog_theater_id||venueKey(r.theater||"未登録"),r=>r.theater||"未登録"),categories:by(r=>r.category||"未登録"),
     actors:[...actors.values()].map(a=>({name:a.name,count:a.logs.size,logIds:[...a.logs],first:attended.filter(r=>a.logs.has(r.id)).map(r=>r.watched_on).sort()[0],last:attended.filter(r=>a.logs.has(r.id)).map(r=>r.watched_on).sort().at(-1),roles:[...a.roles].map(([label,ids])=>({label,count:ids.size}))}))
       .sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,"ja")),
   };
@@ -180,8 +182,8 @@ export function money(value: unknown): number | null {
 export type ActivitySource = {id:string;kind:string;date:string;time:string|null;title:string;venue:string;source_plan_id:string|null};
 export type PlanSource = {id:string;kind:string;status:string;date:string;time:string|null;title:string;venue:string};
 export function migrationCandidates(activities:ActivitySource[],plans:PlanSource[],records:ResumeRecord[],today:string) {
-  const activityIds=new Set(records.map(r=>r.source_activity_id).filter(Boolean));
-  const planIds=new Set(records.map(r=>r.source_plan_id).filter(Boolean));
+  const activityIds=new Set(records.flatMap(r=>[r.source_activity_id,...(r.source_refs||[]).filter(s=>s.source_kind==="activity").map(s=>s.source_id)]).filter(Boolean));
+  const planIds=new Set(records.flatMap(r=>[r.source_plan_id,...(r.source_refs||[]).filter(s=>s.source_kind==="plan").map(s=>s.source_id)]).filter(Boolean));
   const sources=activities.filter(a=>["theatre","concert"].includes(a.kind));
   const representedPlans=new Set(sources.map(a=>a.source_plan_id).filter(Boolean));
   return [

@@ -8,16 +8,15 @@ async function compiled(path,dependencies){
  const js=ts.transpileModule(text,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
  const module={exports:{}};new Function("require","module","exports",js)(name=>{if(!(name in dependencies))throw new Error("Unexpected dependency "+name);return dependencies[name]},module,module.exports);return module.exports;
 }
-test("bulk import enriches older owned Shiki records and keeps successful records when cast lookup fails",async()=>{
+test("bulk import retains saved records and reports cast enrichment failure independently",async()=>{
  for(const fail of [false,true]){
-  const rows=[],enriched=[],session={db:{from:()=>({select:async()=>({data:[{title:"アナと雪の女王"}],error:null})}),rpc:async(name,{p_user_id,p_doc})=>{assert.equal(p_user_id,"verified-owner");rows.push({...p_doc,casts:[],photos:[]});return {data:p_doc.id,error:null}}},userId:"verified-owner"};
-  const store={resumeStore:async()=>session,listResume:async()=>rows,resumeCandidates:async()=>[{source:"activity",sourceId:"source-1",sourcePlanId:null,date:"2024-01-10",time:"13:30",title:"アナと雪の女王",venue:"JR東日本四季劇場［春］",kind:"theatre",suggestedStatus:"attended"}],enrichResumeCast:async(row,s)=>{assert.equal(s,session);enriched.push(row);if(fail)throw new Error("DB unavailable")}};
-  const actions=await compiled("app/theater-log/resume-actions.ts",{"next/navigation":{redirect:path=>{throw new Error("REDIRECT "+path)}},"next/cache":{revalidatePath:()=>{}},"@/lib/theater-resume/store":store,"@/lib/theater-resume/model":model,"@/lib/weekly-cast/model":{tokyoDay:()=>"2026-12-20"},"@/lib/theater-seats/layouts":{seatLayouts:[]},"@/lib/theater-seats/model":{}});
-  const form=new FormData();form.append("source","activity:source-1");
-  await assert.rejects(actions.importResume(form),new RegExp("REDIRECT /theater-log"+(fail?"\\?castUpdate=pending":"$")));
-  assert.equal(rows.length,1);assert.equal(rows[0].source_activity_id,"source-1");assert.equal(enriched.length,1);assert.equal(enriched[0].watched_on,"2024-01-10");
+ const sourceId="00000000-0000-4000-8000-000000000020",rows=[],enriched=[],session={db:{from:table=>({select:async()=>({data:table==="shiki_theaters"?[{name:"JR東日本四季劇場［春］"}]:[{title:"アナと雪の女王"}],error:null})}),rpc:async(name,{p_user_id,p_doc})=>{assert.equal(name,"save_theater_catalog_visit");assert.equal(p_user_id,"verified-owner");rows.push({...p_doc,casts:[],photos:[]});return {data:{id:p_doc.id,disposition:"created"},error:null}}},userId:"verified-owner"};
+ const store={resumeStore:async()=>session,listResume:async()=>rows,resumeCandidates:async()=>[{source:"activity",sourceId,sourcePlanId:null,date:"2024-01-10",time:"13:30",title:"アナと雪の女王",venue:"JR東日本四季劇場［春］",kind:"theatre",suggestedStatus:"attended"}],enrichResumeCast:async(row,s)=>{assert.equal(s,session);enriched.push(row);if(fail)throw Error("DB unavailable")}};
+ const actions=await compiled("lib/theater-resume/import.ts",{"server-only":{},"./store":store,"./catalog-store":{journalCatalog:async()=>({entries:[],pairs:[]})},"./catalog":{exactCatalog:()=>undefined},"./model":model,"../weekly-cast/model":{tokyoDay:()=>"2026-12-20"}});
+ const result=await actions.importResumeChunk(["activity:"+sourceId]);assert.equal(result[0].status,"success");assert.equal(!!result[0].message,fail);assert.equal(rows.length,1);assert.equal(enriched[0].watched_on,"2024-01-10");assert.equal(rows[0].category,"劇団四季");
  }
 });
+
 test("historical enrichment requires exact work, theatre, date and session; a verified context can be reused",async()=>{
  const base={id:"log",watched_on:"2024-01-10",work_title:"アナと雪の女王",theater:"JR東日本四季劇場［春］",category:"劇団四季",attendance_status:"attended",performance_slot:"matinee",casts:[],photos:[]};
  for(const slot of ["matinee","soiree",null]){
