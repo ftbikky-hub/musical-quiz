@@ -11,6 +11,7 @@ export type ResumeRecord = {
   theater: string | null; start_time?: string | null; category?: string;
   event_kind?: ResumeKind; attendance_status?: ResumeStatus;
   paid_amount?: number | null; reference_amount?: number | null;
+  occasion?:"opening"|"closing"|"both"|null;
   attendees?: Attendance[];
   seat_layout_id?:string|null;
   seat_floor?: string | null; seat_row?: string | null; seat_number?: string | null; seat_class?: string | null;
@@ -196,4 +197,15 @@ export function migrationCandidates(activities:ActivitySource[],plans:PlanSource
       suggestedStatus:(p.status==="cancelled"?"cancelled":p.status==="not_selected"?"lost":"planned") as ResumeStatus,
     })),
   ].sort((a,b)=>b.date.localeCompare(a.date)||(b.time||"").localeCompare(a.time||""));
+}
+
+export function yearbookFacts(records:ResumeRecord[],today:string,year:string){
+ const attended=[...new Map(records.map(r=>[r.id,r])).values()].filter(r=>contributes(r,today)).sort((a,b)=>(a.watched_on+(a.start_time||"")+a.id).localeCompare(b.watched_on+(b.start_time||"")+b.id));
+ const first=(key:(r:ResumeRecord)=>string)=>{const seen=new Set<string>();return attended.flatMap(r=>{const name=key(r),k=nameKey(name);if(!k||seen.has(k))return [];seen.add(k);return r.watched_on.startsWith(year)?[{name,date:r.watched_on,logId:r.id}]:[]})};
+ const actorFirst=new Map<string,{name:string;date:string;logId:string}>();
+ attended.forEach(r=>r.casts?.filter(c=>c.confirmation==="confirmed").forEach(c=>{const key=nameKey(c.actor_name);if(key&&!actorFirst.has(key))actorFirst.set(key,{name:c.actor_name,date:r.watched_on,logId:r.id})}));
+ const theatre=attended.filter(r=>r.event_kind!=="concert");
+ return {works:first(r=>r.work_title),theaters:first(r=>r.theater||""),actors:[...actorFirst.values()].filter(a=>a.date.startsWith(year)),
+ milestones:[1,10,25,50,100,200,500,1000].flatMap(n=>{const r=theatre[n-1];return r?.watched_on.startsWith(year)?[{count:n,date:r.watched_on,logId:r.id,title:r.work_title}]:[]}),
+ occasions:attended.filter(r=>r.watched_on.startsWith(year)&&r.occasion)};
 }

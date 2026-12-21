@@ -30,6 +30,7 @@ export function ResumeForm({initial}:{initial?:ResumeRow}){
    <label>カテゴリー<select aria-label="カテゴリー" name="category" defaultValue={initial?.category||"その他"}>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
    <label>公演種別<select aria-label="公演種別" name="event_kind" defaultValue={initial?.event_kind||"musical"}><option value="musical">ミュージカル</option><option value="concert">コンサート</option><option value="play">舞台</option><option value="other">その他</option></select></label>
   </div>
+  <label>公演の記念日<select name="occasion" aria-label="公演の記念日" defaultValue={initial?.occasion||""}><option value="">指定なし</option><option value="opening">初日（本人確認）</option><option value="closing">千秋楽（本人確認）</option><option value="both">初日・千秋楽（本人確認）</option></select></label>
   <AttendeeFields initial={initial} work={work} theater={theater}/>
   <fieldset><legend>自分で確認したキャスト</legend>
    <p>未確認の候補や週間予定は、この欄へ自動で確定登録しません。</p>

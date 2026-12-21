@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {audienceRecords,ticketTotals,summarize} from "../lib/theater-resume/model.ts";
+import {audienceRecords,ticketTotals,summarize,yearbookFacts} from "../lib/theater-resume/model.ts";
 const day="2026-12-20",base={id:"one",watched_on:day,work_title:"作品",theater:"劇場",performance_slot:"matinee",event_kind:"musical",casts:[{actor_name:"俳優",role_name:"役",confirmation:"confirmed"}]};
 test("shared performance counted once, each attendee once, unknown price remains missing",()=>{
  const rows=[{...base,attendees:[{kind:"self",status:"attended",paid_amount:10000},{kind:"partner",status:"attended",paid_amount:null}]}];
@@ -19,4 +19,8 @@ test("legacy rows remain self only and repeated record IDs never double count",(
  const row={...base,attendance_status:"attended",paid_amount:3000};
  assert.equal(audienceRecords([row],"partner",day).length,0);
  assert.equal(summarize(audienceRecords([row,row],"self",day),day).theatre,1);
+});
+test("annual firsts ignore earlier watched works and confirmed opening labels are explicit",()=>{
+ const rows=[{...base,id:"old",watched_on:"2025-01-01",attendance_status:"attended"},{...base,id:"new",watched_on:day,attendance_status:"attended",occasion:"closing"}];
+ const facts=yearbookFacts(rows,day,"2026");assert.equal(facts.works.length,0);assert.equal(facts.actors.length,0);assert.equal(facts.occasions.length,1);assert.equal(facts.milestones.length,0);
 });

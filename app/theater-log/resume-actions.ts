@@ -30,6 +30,7 @@ export async function saveResume(form:FormData){
  for(const key of ["source_activity_id","source_plan_id"])if(form.has(key)){
  const value=text(key);if(value&&!/^[a-f0-9-]{36}$/i.test(value))throw new Error("関連記録IDが不正です");doc[key]=value||null;
  }
+ const occasion=text("occasion");if(!["","opening","closing","both"].includes(occasion))throw new Error("公演の記念日を確認してください");doc.occasion=occasion||null;
  if(!doc.work_title)throw new Error("作品名を入力してください");
  const roles=form.getAll("role_name"),actors=form.getAll("actor_name");
  if(form.get("replace_casts")==="yes"){

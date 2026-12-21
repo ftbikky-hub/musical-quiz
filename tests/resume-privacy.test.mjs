@@ -37,6 +37,7 @@ async function setup(oldDefaults=false){
  await db.exec(await readFile(new URL("../supabase/migrations/20261220143751_theater_resume_stage1.sql",import.meta.url),"utf8"));
  await db.exec(await readFile(new URL("../supabase/migrations/20261220152303_theater_resume_seat_layouts.sql",import.meta.url),"utf8"));
  await db.exec(await readFile(new URL("../supabase/migrations/20261221090157_theater_resume_attendees.sql",import.meta.url),"utf8"));
+ await db.exec(await readFile(new URL("../docs/theater-resume-occasion.sql",import.meta.url),"utf8"));
  return db;
 }
 const doc=(extra={})=>({watched_on:"2026-12-17",start_time:"13:30",performance_slot:"matinee",work_title:"試験作品",theater:"試験劇場",category:"劇団四季",event_kind:"musical",attendance_status:"planned",...extra});
@@ -193,5 +194,13 @@ test("planned manual cast is not an appearance and actual data can replace it",a
  const context={...(await db.query("select * from theater_logs where id=$1",[id])).rows[0],watched_on:visit.watched_on};
  await db.query("select fill_resume_casts($1,$2,$3,$4)",[a,id,JSON.stringify(context),JSON.stringify([{role_name:"役",actors:["実際の出演者"],source_kind:"actual",confirmation:"confirmed"}])]);
  assert.equal((await db.query("select actor_name from theater_log_casts")).rows[0].actor_name,"実際の出演者");
+ }finally{await db.close()}
+});
+test("owner-confirmed occasion persists only on its shared visit",async()=>{
+ const db=await setup();try{await db.exec("set role service_role");
+ const id="00000000-0000-4000-8000-000000000077";await db.query("select save_theater_visit($1,$2)",[a,JSON.stringify(doc({id,occasion:"opening"}))]);
+ assert.equal((await db.query("select occasion from theater_logs where id=$1",[id])).rows[0].occasion,"opening");
+ await db.query("select save_theater_visit($1,$2)",[a,JSON.stringify(doc({id}))]);
+ assert.equal((await db.query("select occasion from theater_logs where id=$1",[id])).rows[0].occasion,"opening","older writers preserve explicit labels");
  }finally{await db.close()}
 });
