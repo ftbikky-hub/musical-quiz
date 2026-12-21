@@ -1,12 +1,13 @@
 "use client";
-import {useEffect,useState,useTransition} from "react";
+import {useSyncExternalStore,useState,useTransition} from "react";
 import {saveSeats} from "@/app/theater-seats/actions";
 import {OfficialSeatMap} from "./OfficialSeatMap";
 import {matchesPerformance,seatKey,type SeatLayout} from "@/lib/theater-seats/model";
 import {seatLabel,type Attendance} from "@/lib/theater-resume/model";
 import type {SeatContext} from "@/lib/theater-seats/context";
+const subscribeReady=()=>()=>{};
 export function TicketSeatPicker({context,layouts,today}:{context:SeatContext;layouts:SeatLayout[];today:string}){
- const [ready,setReady]=useState(false);useEffect(()=>setReady(true),[]);
+ const ready=useSyncExternalStore(subscribeReady,()=>true,()=>false);
  const options=layouts.filter(l=>matchesPerformance(l,context.work,context.theater)&&(!l.validFrom||context.date>=l.validFrom)&&(!l.validTo||context.date<=l.validTo));
  const [layoutId,setLayout]=useState(options.find(l=>l.id===context.people[0]?.seat_layout_id)?.id||options[0]?.id||""),[people,setPeople]=useState<Attendance[]>(context.people),[mode,setMode]=useState(context.people.length===2?"both":context.people[0]?.kind||"self"),[active,setActive]=useState<"self"|"partner">(context.people[0]?.kind||"self"),[confirmed,setConfirmed]=useState(false),[pending,start]=useTransition(),[message,setMessage]=useState(""),[error,setError]=useState("");
  const chosen=(mode==="both"?["self","partner"]:[mode]).map(kind=>people.find(p=>p.kind===kind)||{kind:kind as "self"|"partner",status:"planned" as const});
@@ -21,6 +22,6 @@ export function TicketSeatPicker({context,layouts,today}:{context:SeatContext;la
  <label><input type="checkbox" checked={confirmed} onChange={e=>{setConfirmed(e.target.checked);if(e.target.checked){const l=options.find(l=>l.id===layoutId);setPeople(current=>current.map(p=>l?.seats.some(s=>seatKey(s.floor,s.row,s.number)===seatKey(p.seat_floor||"",p.seat_row||"",p.seat_number||""))?{...p,seat_layout_id:layoutId}:p))}}}/> この公演の座席図の版を確認しました</label>
  <button type="button" disabled={!ready||pending||!confirmed||chosen.some(p=>!p.seat_number||p.seat_layout_id!==layoutId)} onClick={()=>{setError("");start(async()=>{try{const form=new FormData();form.set("target",context.target);form.set("id",context.id);form.set("layout",layoutId);form.set("confirmed","yes");form.set("seats",JSON.stringify(chosen));const result=await saveSeats(form);setMessage(result.message)}catch(e){setError(e instanceof Error?e.message:"保存できません")}})}}>{pending?"保存中…":"選択した座席を保存"}</button>
  {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
- <style jsx>{`.seat-ticket{background:#fffdf8;padding:16px;border:1px solid #c6b899}.seat-ticket>button,.seat-ticket select{padding:12px;border:2px solid #9a896b;min-height:44px;margin:6px}.seat-ticket [aria-pressed=true]{background:#172839;color:white}.seat-ticket>label{display:block;margin:12px 0}.seat-ticket input{width:20px;height:20px;accent-color:#172839}.seat-ticket [role=alert]{color:#8c3025}`}</style>
+ <style jsx>{`.seat-ticket{background:#fffdf8;padding:16px;border:1px solid #c6b899}.seat-ticket>button,.seat-ticket select{padding:12px;border:2px solid #9a896b;min-height:44px;margin:6px}.seat-ticket [aria-pressed=true]{background:#172839;color:white}.seat-ticket button:disabled,.seat-ticket select:disabled{opacity:.5;cursor:not-allowed}.seat-ticket>label{display:block;margin:12px 0}.seat-ticket input{width:20px;height:20px;accent-color:#172839}.seat-ticket [role=alert]{color:#8c3025}`}</style>
  </section>;
 }
