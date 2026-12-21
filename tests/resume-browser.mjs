@@ -71,6 +71,16 @@ try{
  assert.equal(await page.getByRole("button",{name:"2階M列20番・0回",exact:true}).count(),0);
  await page.screenshot({path:"artifacts/resume/iphone-osaka.png",fullPage:true});
  console.log("OSAKA_MAP_PREVIEW "+JSON.stringify({png:(await readFile("artifacts/resume/iphone-osaka.png")).toString("base64")}));
+ await page.getByLabel("劇場・座席図の版",{exact:true}).selectOption("maihama-mermaid-15730073");
+ await page.getByRole("button",{name:"1階18列64番・0回",exact:true}).click();
+ await page.getByRole("heading",{name:"1・18・64 の観劇履歴（0回）",exact:true}).waitFor();
+ assert.equal(await page.getByRole("button",{name:"1階9列1番・0回",exact:true}).count(),0,"wheelchair bay label is not a seat");
+ await page.getByLabel("座席番号を検索",{exact:true}).fill("1階24列13番");
+ await page.getByRole("button",{name:"座席を検索",exact:true}).click();
+ await page.getByText("この席は公式図で非販売席です",{exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,"Maihama diagram stays within the phone viewport");
+ await page.screenshot({path:"artifacts/resume/iphone-maihama.png",fullPage:true});
+ console.log("MAIHAMA_MAP_PREVIEW "+JSON.stringify({png:(await readFile("artifacts/resume/iphone-maihama.png")).toString("base64")}));
  await page.getByRole("button",{name:"観劇記録",exact:true}).click();
  await page.getByRole("link",{name:"＋ 手動で記録する"}).click();
  await page.getByLabel("観劇日",{exact:true}).fill(today);
