@@ -18,9 +18,12 @@ const api=http.createServer(async(req,res)=>{
  if(url.pathname==="/rest/v1/rpc/journal_member_for_auth")result=body.p_auth_user_id===authUser?user:body.p_auth_user_id;
  if(url.pathname==="/rest/v1/profiles")result=[{id:user,display_name:"確認用",avatar_url:null}];
  if(url.pathname==="/rest/v1/theater_logs")result=rows.filter(r=>url.searchParams.get("user_id")==="eq."+r.user_id);
+ if(url.pathname==="/rest/v1/theater_log_attendees")result=rows.flatMap(r=>(r.attendees||[]).map(p=>({...p,log_id:r.id,owner_id:user,person:{kind:p.kind,display_name:p.kind==="self"?"私":"パートナー"}})));
  if(url.pathname==="/rest/v1/activity_records")result=[{id:"00000000-0000-4000-8000-000000000020",kind:"concert",date:today,time:null,title:"取り込み候補",venue:"試験会場",source_plan_id:null}];
- if(url.pathname==="/rest/v1/rpc/save_theater_resume"){
+ if(url.pathname==="/rest/v1/rpc/save_theater_visit"){
   assert.equal(body.p_user_id,user);const record={...body.p_doc,user_id:user,casts:[],photos:[],created_at:new Date().toISOString(),updated_at:new Date().toISOString()};
+   if(!record.attendees?.length)record.attendees=[{kind:"self",status:record.attendance_status||"planned",paid_amount:record.paid_amount,seat_floor:record.seat_floor,seat_row:record.seat_row,seat_number:record.seat_number,seat_class:record.seat_class,seat_layout_id:record.seat_layout_id}];
+  const actual=record.attendees.find(p=>p.status==="attended"),primary=record.attendees.find(p=>p.kind==="self")||record.attendees[0];Object.assign(record,{attendance_status:actual?"attended":primary.status,paid_amount:primary.paid_amount,seat_floor:primary.seat_floor,seat_row:primary.seat_row,seat_number:primary.seat_number,seat_class:primary.seat_class,seat_layout_id:primary.seat_layout_id});
   const i=rows.findIndex(r=>r.id===record.id);if(i<0)rows.push(record);else rows[i]=record;
   result=record.id;
  }
@@ -52,7 +55,7 @@ try{
  console.log("SEAT_MAP_PREVIEW "+JSON.stringify({png:(await readFile("artifacts/resume/iphone-seat-map.png")).toString("base64")}));
  await page.getByLabel("座席マップの階",{exact:true}).selectOption("2");
  await page.getByRole("button",{name:"2階1列14番・0回",exact:true}).waitFor();
- await page.getByRole("button",{name:"観劇履歴",exact:true}).click();
+ await page.getByRole("button",{name:"観劇記録",exact:true}).click();
  await page.getByRole("link",{name:"＋ 手動で記録する"}).click();
  await page.getByLabel("観劇日",{exact:true}).fill(today);
  await page.getByLabel("作品名",{exact:true}).fill("ブラウザー確認");
@@ -67,12 +70,26 @@ try{
  await page.getByRole("heading",{name:"ブラウザー確認",exact:true}).waitFor();
  await page.getByText("1階A列5番・S1席",{exact:true}).waitFor();
  assert.equal(rows.length,2,"new record saved via server action");
- await page.getByRole("link",{name:"← 私の観劇履歴書",exact:true}).click();
+ for(const [mode,title] of [["partner","相棒の舞台"],["both","二人の舞台"]]){
+  await page.goto("http://127.0.0.1:3000/theater-log/new");
+  await page.getByLabel("観劇日",{exact:true}).fill(today);await page.getByLabel("作品名",{exact:true}).fill(title);
+  await page.getByLabel("観劇者",{exact:true}).selectOption(mode);
+  await page.getByLabel("パートナーの観劇状態",{exact:true}).selectOption("attended");
+  await page.getByLabel("パートナーの番号",{exact:true}).fill("6");
+  await page.getByLabel("パートナーの実際の支払金額（円）",{exact:true}).fill("8000");
+  if(mode==="both"){await page.getByLabel("観劇状態",{exact:true}).selectOption("attended");await page.getByLabel("番号",{exact:true}).fill("5");}
+  await page.getByRole("button",{name:"履歴書に保存",exact:true}).click();
+  await page.getByRole("heading",{name:title,exact:true}).waitFor();
+  const saved=rows.find(r=>r.work_title===title);assert.equal(saved.attendees.length,mode==="both"?2:1);
+  assert.equal(saved.attendees.find(p=>p.kind==="partner").paid_amount,8000);
+ }
+ await page.goto("http://127.0.0.1:3000/theater-log");
+ await page.getByRole("button",{name:"観劇記録",exact:true}).click();
  await page.locator("summary").filter({hasText:"行動記録・予定から取り込む"}).click();
  await page.locator('input[name="source"]').check();
  await page.getByRole("button",{name:"選択した候補を一括登録",exact:true}).click();
  await page.locator('input[name="source"]').waitFor({state:"detached"});
- assert.equal(rows.length,3,"source imported once");
+ assert.equal(rows.length,5,"source imported once");
  assert.equal(await page.locator('input[name="source"]').count(),0,"linked source removed from migration candidates");
  const stranger=await browser.newContext();
  const p=await stranger.newPage();await p.goto("http://127.0.0.1:3000/theater-log/"+log);

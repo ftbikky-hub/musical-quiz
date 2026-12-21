@@ -35,7 +35,7 @@ export function audienceRecords(records:ResumeRecord[],audience:Audience,today:s
  });
 }
 export function ticketTotals(records:ResumeRecord[],today:string){
- const tickets=records.filter(r=>r.watched_on<=today).flatMap(attendeesOf).filter(p=>p.status==="attended");
+ const tickets=[...new Map(records.map(r=>[r.id,r])).values()].filter(r=>r.watched_on<=today).flatMap(attendeesOf).filter(p=>p.status==="attended");
  return {amount:tickets.reduce((n,p)=>n+(p.paid_amount??0),0),missing:tickets.filter(p=>p.paid_amount==null).length,tickets:tickets.length};
 }
 export function nameKey(value: string) {
@@ -99,7 +99,7 @@ export function summarize(records: ResumeRecord[], today: string) {
     attended.forEach(r => {const k=key(r);counts.set(k,(counts.get(k)||0)+1);});
     return [...counts].map(([label,count])=>({label,count})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label,"ja"));
   };
-  const paid = attended.filter(r=>r.paid_amount !== null && r.paid_amount !== undefined);
+  
   const actors = new Map<string,{name:string;logs:Set<string>;roles:Map<string,Set<string>>}>();
   attended.forEach(r=>r.casts?.forEach(c=>{
     if (c.confirmation !== "confirmed" || !c.actor_name || /^(未定|未確認)$/u.test(c.actor_name)) return;
@@ -114,16 +114,16 @@ export function summarize(records: ResumeRecord[], today: string) {
     theatre:attended.filter(r=>r.event_kind!=="concert").length,
     annual:attended.filter(r=>r.event_kind!=="concert"&&r.watched_on.startsWith(today.slice(0,4))).length,
     concerts:attended.filter(r=>r.event_kind==="concert").length,
-    paidTotal:paid.reduce((sum,r)=>sum+r.paid_amount!,0),unknownAmounts:attended.length-paid.length,
+    paidTotal:ticketTotals(attended,today).amount,unknownAmounts:ticketTotals(attended,today).missing,
     moneyGroups:["year","month","work","category"].map(group=>{
       const sums=new Map<string,{amount:number;missing:number}>();
       attended.forEach(r=>{const label=group==="year"?r.watched_on.slice(0,4):group==="month"?r.watched_on.slice(0,7):group==="work"?r.work_title:r.category||"未登録";
-        const item=sums.get(label)||{amount:0,missing:0};if(r.paid_amount==null)item.missing++;else item.amount+=r.paid_amount;sums.set(label,item);});
+        const item=sums.get(label)||{amount:0,missing:0};const tickets=ticketTotals([r],today);item.missing+=tickets.missing;item.amount+=tickets.amount;sums.set(label,item);});
       return {group,rows:[...sums].map(([label,v])=>({label,...v})).sort((a,b)=>a.label.localeCompare(b.label,"ja"))};
     }),
     years:by(r=>r.watched_on.slice(0,4)),months:by(r=>r.watched_on.slice(0,7)),
     works:by(r=>r.work_title),theaters:by(r=>r.theater||"未登録"),categories:by(r=>r.category||"未登録"),
-    actors:[...actors.values()].map(a=>({name:a.name,count:a.logs.size,logIds:[...a.logs],roles:[...a.roles].map(([label,ids])=>({label,count:ids.size}))}))
+    actors:[...actors.values()].map(a=>({name:a.name,count:a.logs.size,logIds:[...a.logs],first:attended.filter(r=>a.logs.has(r.id)).map(r=>r.watched_on).sort()[0],last:attended.filter(r=>a.logs.has(r.id)).map(r=>r.watched_on).sort().at(-1),roles:[...a.roles].map(([label,ids])=>({label,count:ids.size}))}))
       .sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,"ja")),
   };
 }

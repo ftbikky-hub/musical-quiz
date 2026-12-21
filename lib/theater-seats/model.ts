@@ -1,5 +1,5 @@
 import type {ResumeRecord} from "../theater-resume/model.ts";
-import {nameKey,venueKey} from "../theater-resume/model.ts";
+import {nameKey,venueKey,attendeesOf} from "../theater-resume/model.ts";
 export type SeatPoint=[number,number];
 export type OfficialSeat={floor:string;row:string;number:string;block:string;points:SeatPoint[]};
 export type SeatLayout={id:string;theater:string;work:string;aliases:string[];label:string;sourceUrl:string;sourcePage:string;sha256:string;checkedAt:string;viewBox:number[];rowLabels?:{floor:string;row:string;x:number;y:number}[];seats:OfficialSeat[]};
@@ -14,7 +14,8 @@ export function matchesPerformance(layout:SeatLayout,work:string,theater:string|
 export function seatVisits(layout:SeatLayout,rows:(ResumeRecord&{seat_layout_id?:string|null})[],today:string){
  const valid=new Set(layout.seats.map(s=>seatKey(s.floor,s.row,s.number)));
  const visits=new Map<string,ResumeRecord[]>();let unmatched=0,unassigned=0;
- for(const record of rows){
+ for(const original of rows)for(const person of attendeesOf(original)){
+  const record={...original,...person,attendance_status:person.status,attendees:[person]};
   if(!matchesPerformance(layout,record.work_title,record.theater)||record.attendance_status!=="attended"||record.watched_on>today)continue;
   if(record.seat_layout_id!==layout.id){unassigned++;continue;}
   const key=seatKey(record.seat_floor||"",record.seat_row||"",record.seat_number||"");

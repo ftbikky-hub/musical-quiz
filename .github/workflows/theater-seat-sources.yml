@@ -64,7 +64,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --package-lock-only --ignore-scripts --save-exact tesseract.js@6.0.1
+      - run: npm install --package-lock-only --ignore-scripts --save-exact tesseract.js@6.0.1 @tesseract.js-data/eng@1.0.0 @tesseract.js-data/jpn@1.0.0
       - run: node --input-type=module -e 'import fs from "node:fs"; console.log("OCR_PACKAGE_LOCK "+JSON.stringify(JSON.parse(fs.readFileSync("package-lock.json","utf8")))); console.log("OCR_PACKAGE "+JSON.stringify(JSON.parse(fs.readFileSync("package.json","utf8"))));'
       - name: Inspect pinned local language data packages
         run: |
