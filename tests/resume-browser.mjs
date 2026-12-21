@@ -30,6 +30,7 @@ const api=http.createServer(async(req,res)=>{
  return res.end(JSON.stringify(result));
 });
 await new Promise(resolve=>api.listen(54329,"127.0.0.1",resolve));
+const {execFileSync}=await import("node:child_process");execFileSync(process.execPath,["scripts/prepare-ocr-assets.mjs"]);
 const child=spawn(process.execPath,["node_modules/next/dist/bin/next","dev","--webpack","--hostname","127.0.0.1","--port","3000"],{env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:"http://127.0.0.1:54329",NEXT_PUBLIC_SUPABASE_ANON_KEY:"fixture-anon",SUPABASE_SERVICE_ROLE_KEY:"fixture-admin"},stdio:["ignore","pipe","pipe"]});
 child.stdout.on("data",chunk=>process.stdout.write(chunk));child.stderr.on("data",chunk=>process.stderr.write(chunk));
 let browser;

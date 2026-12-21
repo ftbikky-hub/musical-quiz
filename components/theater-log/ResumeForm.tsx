@@ -21,6 +21,7 @@ export function ResumeForm({initial}:{initial?:ResumeRow}){
  const field=(name:keyof ResumeRecord,label:string,type="text")=><label>{label}<input name={name} type={type} defaultValue={String(initial?.[name]??"")} required={["watched_on","work_title"].includes(name)}/></label>;
  return <form onSubmit={submit} className="resume-form space-y-5">
   <input type="hidden" name="id" value={id}/><input type="hidden" name="legacy_seat" value={initial?.seat||""}/>
+  <input type="hidden" name="source_activity_id" value={initial?.source_activity_id||""}/><input type="hidden" name="source_plan_id" value={initial?.source_plan_id||""}/>
   {error&&<p role="alert">{error}</p>}
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
    {field("watched_on","観劇日","date")}{field("start_time","開演時刻","time")}

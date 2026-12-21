@@ -27,6 +27,9 @@ export async function saveResume(form:FormData){
   work_title:text("work_title"),theater:text("theater")||null,category,event_kind:kind,attendance_status:status,
   attendees,...seat,seat:seatLabel(seat)||text("legacy_seat"),paid_amount:money(form.get("paid_amount")),seat_layout_id:text("seat_layout_id",100)||null};
  if(doc.seat_layout_id&&!seatLayouts.some(l=>l.id===doc.seat_layout_id&&matchesPerformance(l,String(doc.work_title),String(doc.theater||""))))throw new Error("劇場と座席図の版を確認してください");
+ for(const key of ["source_activity_id","source_plan_id"])if(form.has(key)){
+ const value=text(key);if(value&&!/^[a-f0-9-]{36}$/i.test(value))throw new Error("関連記録IDが不正です");doc[key]=value||null;
+ }
  if(!doc.work_title)throw new Error("作品名を入力してください");
  const roles=form.getAll("role_name"),actors=form.getAll("actor_name");
  if(form.get("replace_casts")==="yes"){
