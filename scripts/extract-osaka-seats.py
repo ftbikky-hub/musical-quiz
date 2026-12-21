@@ -98,7 +98,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
     labproj={r:statistics.median(l["point"][1]-slope*l["point"][0] for l in adjacent if l["row"]==r) for r in set(l["row"] for l in adjacent)}
     bandproj=[statistics.median(g["baseline"][1]-slope*g["baseline"][0] for v,g in band) for band in bands]
     offsets=[v-min(labproj.values(),key=lambda p:abs(v-p)) for v in bandproj];offset=statistics.median(offsets)
-    expected=list("CDEFGHIJKLMNOPQRSTU" if block==1 else "BCDEFGHIJKLMNOPQRST" if block==0 else "BCDEFGHIJKLMNOPQRSTU") if floor==1 else list("ABCDEFGHIJKL" if block==0 else "ABCDEFGHIJKLM")
+    expected=list("CDEFGHIJKLMNOPQRSTU" if block==1 else "BCDEFGHIJKLMNOPQRST" if block==0 else "BCDEFGHIJKLMNOPQRSTU") if floor==1 else list("ABCDEFGHIJKL" if block==1 else "ABCDEFGHIJKLM")
     found=[]
     for v,band in zip(bandproj,bands):
      scores=sorted((abs(v-lp-offset),r) for r,lp in labproj.items())

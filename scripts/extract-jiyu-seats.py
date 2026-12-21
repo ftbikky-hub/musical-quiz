@@ -104,7 +104,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    vertical=[]
    for a,b in segments:
     aa,bb=a*turn,b*turn
-    if abs(aa.real-bb.real)<.1:
+    if abs(aa.real-bb.real)<.8:
      if aa.imag>bb.imag:a,b,aa,bb=b,a,bb,aa
      if 18<bb.imag-aa.imag<24:vertical.append({"u":(aa.real+bb.real)/2,"top":aa.imag,"bottom":bb.imag,"a":a,"b":b})
    # Pair drawn neighbouring dividers only. Complete rows are checked against the official visual transcription; all recognized digits are independent cross-checks.
