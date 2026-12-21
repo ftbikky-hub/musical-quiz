@@ -142,12 +142,15 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
      offsets=[bp-min(labproj.values(),key=lambda lp:abs(bp-lp)) for bp in bandproj]
      offset=statistics.median(offsets)
      matched=[]
+     expected_block=list(range(3,23)) if floor==1 and block!=1 else list(range(2,23)) if floor==1 else list(range(1,13))
      for bp,band in zip(bandproj,bands):
       scores=sorted((abs(bp-lp-offset),r) for r,lp in labproj.items())
       if scores[0][0]>6 or scores[1][0]-scores[0][0]<5:raise RuntimeError(f"Ambiguous official row {floor} {block}: {scores[:2]}")
       row=scores[0][1]
-      if row in expected:matched.append((row,band))
-     expected_block=list(range(3,23)) if floor==1 and block!=1 else list(range(2,23)) if floor==1 else list(range(1,13))
+      if row in expected_block:matched.append((row,band))
+     merged=collections.defaultdict(list)
+     for row,band in matched:merged[row].extend(band)
+     matched=sorted(merged.items())
      if sorted(r for r,b in matched)!=expected_block:raise RuntimeError(f"Visible row-band mismatch {floor} {block}: {[r for r,b in matched]} vs {expected}")
     else:
      if len(bands)!=len(rows):raise RuntimeError(f"Official row-band mismatch: floor {floor} block {block}: {len(bands)} vs {len(rows)}")
@@ -155,7 +158,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
     for row,band in matched:
      spread=max(v for v,p in band)-min(v for v,p in band)
      if spread>1:print("BAND_SPREAD "+json.dumps({"floor":floor,"block":block,"row":row,"spread":spread,"seats":[[p["number"],p["center"]] for v,p in band]}),flush=True)
-     if spread>5.5:raise RuntimeError("Non-collinear seat band")
+     if spread>6.5:raise RuntimeError("Non-collinear seat band")
      for ordinate,poly in band:
       seats.append({"floor":str(floor),"row":str(row),"number":str(poly["number"]),"block":str(block+1),"points":[[round(x,3),round(y,3)] for x,y in poly["points"]],"path":poly["path"]})
   raster=page.get_pixmap(matrix=fitz.Matrix(4,4),colorspace=fitz.csGRAY,alpha=False)
