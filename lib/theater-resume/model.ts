@@ -209,3 +209,9 @@ export function yearbookFacts(records:ResumeRecord[],today:string,year:string){
  milestones:[1,10,25,50,100,200,500,1000].flatMap(n=>{const r=theatre[n-1];return r?.watched_on.startsWith(year)?[{count:n,date:r.watched_on,logId:r.id,title:r.work_title}]:[]}),
  occasions:attended.filter(r=>r.watched_on.startsWith(year)&&r.occasion)};
 }
+
+export function validateAttendeeSeats(people:Attendance[]){
+ const tickets=people.filter(p=>["planned","attended"].includes(p.status));
+ const key=(p:Attendance)=>[p.seat_floor,p.seat_row,p.seat_number,p.seat_block].map(v=>(v||"").normalize("NFKC").replace(/[階列番\\s]/gu,"").toUpperCase()).join("|");
+ if(tickets.length===2&&tickets.every(p=>p.seat_floor&&p.seat_row&&p.seat_number)&&key(tickets[0])===key(tickets[1]))throw new Error("二人の座席が同じです。各チケットの座席を確認してください。");
+}

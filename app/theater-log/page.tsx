@@ -11,5 +11,5 @@ export default async function Page({searchParams}:{searchParams:Promise<{tab?:st
  }
  rows=await listResume();
  const candidates=await resumeCandidates(rows,today);
- return <ResumeDashboard partnerName={partnerName} rows={rows} candidates={candidates} today={today} name={member.display_name} warning={warning} initialTab={initialTab}/>;
+ return <ResumeDashboard key={initialTab||"home"} partnerName={partnerName} rows={rows} candidates={candidates} today={today} name={member.display_name} warning={warning} initialTab={initialTab}/>;
 }

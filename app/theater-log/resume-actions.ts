@@ -2,7 +2,7 @@
 import {redirect} from "next/navigation";
 import {revalidatePath} from "next/cache";
 import {resumeStore,listResume,resumeCandidates,enrichResumeCast} from "@/lib/theater-resume/store";
-import {categories,kinds,statuses,validDay,normalizeTime,money,seatLabel,nameKey,type Attendance} from "@/lib/theater-resume/model";
+import {categories,kinds,statuses,validDay,normalizeTime,money,seatLabel,nameKey,validateAttendeeSeats,type Attendance} from "@/lib/theater-resume/model";
 import {seatLayouts} from "@/lib/theater-seats/layouts";
 import {matchesPerformance} from "@/lib/theater-seats/model";
 import {tokyoDay} from "@/lib/weekly-cast/model";
@@ -18,6 +18,7 @@ export async function saveResume(form:FormData){
   for(const key of ["seat_floor","seat_block","seat_row","seat_number","seat_class"] as const)if(p[key]&&String(p[key]).length>30)throw new Error("座席の入力が長すぎます");
   if(p.seat_layout_id&&!seatLayouts.some(l=>l.id===p.seat_layout_id&&matchesPerformance(l,text("work_title"),text("theater"))))throw new Error("劇場と座席図の版を確認してください");
  }
+ validateAttendeeSeats(attendees);
  const category=text("category"),kind=text("event_kind"),status=attendees.some(p=>p.status==="attended")?"attended":attendees.some(p=>p.status==="planned")?"planned":attendees[0].status,slot=text("performance_slot");
  if(!categories.some(c=>c===category)||!kinds.some(k=>k===kind)||!statuses.some(s=>s===status)||!["","matinee","soiree","other"].includes(slot))throw new Error("分類・状態を確認してください");
  const id=text("id")||crypto.randomUUID();
