@@ -16,7 +16,7 @@ export async function GET(_request: Request, context: Context) {
 export async function PATCH(request: Request, context: Context) {
   try {
     checkPlanOrigin(request);
-    const { db, userId } = await planStore(), id = await planId(context);
+    const session=await planStore(),{db,userId}=session, id = await planId(context);
     const body = await request.text(); if (body.length > 20000) throw new PlanStoreError("入力が長すぎます。", 413);
     let plan;
     try { plan = normalizePlan(JSON.parse(body)); } catch (e) { throw new PlanStoreError(e instanceof Error ? e.message : "予定を確認してください。", 400); }
@@ -31,7 +31,7 @@ export async function PATCH(request: Request, context: Context) {
 export async function DELETE(request: Request, context: Context) {
   try {
     checkPlanOrigin(request);
-    const { db, userId } = await planStore(), id = await planId(context);
+    const session=await planStore(),{db,userId}=session, id = await planId(context);
     const { data, error } = await db.from("personal_plans").delete().eq("id", id).eq("user_id", userId).select("id").maybeSingle();
     planDbError(error); if (!data) throw new PlanStoreError("予定が見つかりません。", 404);
     return Response.json({ deleted: true });
