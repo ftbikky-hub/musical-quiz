@@ -11,11 +11,34 @@ export type ResumeRecord = {
   theater: string | null; start_time?: string | null; category?: string;
   event_kind?: ResumeKind; attendance_status?: ResumeStatus;
   paid_amount?: number | null; reference_amount?: number | null;
+  occasion?:"opening"|"closing"|"both"|null;
+  attendees?: Attendance[];
   seat_layout_id?:string|null;
   seat_floor?: string | null; seat_row?: string | null; seat_number?: string | null; seat_class?: string | null;
   source_activity_id?: string | null; source_plan_id?: string | null;
   casts?: {actor_name: string; role_name: string | null; confirmation?: string}[];
 };
+export type PersonKind="self"|"partner";
+export type Audience="self"|"partner"|"together"|"all";
+export type Attendance={person_id?:string;kind:PersonKind;display_name?:string;active?:boolean;status:ResumeStatus;paid_amount?:number|null;seat_floor?:string|null;seat_block?:string|null;seat_row?:string|null;seat_number?:string|null;seat_class?:string|null;seat_layout_id?:string|null;legacy_seat?:string|null};
+export function attendeesOf(r:ResumeRecord):Attendance[]{
+ return r.attendees?.length?r.attendees.filter(a=>a.active!==false):[{kind:"self",status:r.attendance_status||"planned",paid_amount:r.paid_amount,seat_floor:r.seat_floor,seat_row:r.seat_row,seat_number:r.seat_number,seat_class:r.seat_class,seat_layout_id:r.seat_layout_id}];
+}
+export function audienceRecords(records:ResumeRecord[],audience:Audience,today:string){
+ return records.flatMap(r=>{
+  const people=attendeesOf(r);
+  const chosen=audience==="all"?people:audience==="together"?(people.some(p=>p.kind==="self"&&p.status==="attended")&&people.some(p=>p.kind==="partner"&&p.status==="attended")?people:[]):people.filter(p=>p.kind===audience);
+  if(!chosen.length)return [];
+  const actual=chosen.filter(p=>p.status==="attended"&&r.watched_on<=today);
+  return [{...r,attendance_status:actual.length?"attended" as const:chosen.some(p=>p.status==="planned")?"planned" as const:chosen[0].status,
+   paid_amount:actual.length&&actual.every(p=>p.paid_amount!=null)?actual.reduce((sum,p)=>sum+p.paid_amount!,0):null,
+   attendees:chosen}];
+ });
+}
+export function ticketTotals(records:ResumeRecord[],today:string){
+ const tickets=[...new Map(records.map(r=>[r.id,r])).values()].filter(r=>r.watched_on<=today).flatMap(attendeesOf).filter(p=>p.status==="attended");
+ return {amount:tickets.reduce((n,p)=>n+(p.paid_amount??0),0),missing:tickets.filter(p=>p.paid_amount==null).length,tickets:tickets.length};
+}
 export function nameKey(value: string) {
   return value.normalize("NFKC").replace(/[\s　]/gu, "").toLocaleLowerCase("ja");
 }
@@ -42,12 +65,12 @@ export function normalizeTime(value: string | null | undefined) {
   if (!match || +match[1]>23 || +match[2]>59 || (match[3] && +match[3]>59)) throw new Error("開演時刻を確認してください");
   return match[1]+":"+match[2];
 }
-export function seatLabel(seat: Pick<ResumeRecord,"seat_floor"|"seat_row"|"seat_number"|"seat_class">) {
+export function seatLabel(seat: Pick<ResumeRecord,"seat_floor"|"seat_row"|"seat_number"|"seat_class"> & {seat_block?:string|null}) {
   const part = (value: string | null | undefined, suffix: string) => {
     const text = value?.normalize("NFKC").trim() || "";
     return text ? text.endsWith(suffix) ? text : text+suffix : "";
   };
-  return [part(seat.seat_floor,"階")+part(seat.seat_row,"列")+part(seat.seat_number,"番"),
+  return [part(seat.seat_floor,"階")+part(seat.seat_block,"ブロック")+part(seat.seat_row,"列")+part(seat.seat_number,"番"),
     part(seat.seat_class,"席")].filter(Boolean).join("・");
 }
 export function eventKey(record: Pick<ResumeRecord,"watched_on"|"work_title"|"theater"|"start_time"|"performance_slot">) {
@@ -77,7 +100,7 @@ export function summarize(records: ResumeRecord[], today: string) {
     attended.forEach(r => {const k=key(r);counts.set(k,(counts.get(k)||0)+1);});
     return [...counts].map(([label,count])=>({label,count})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label,"ja"));
   };
-  const paid = attended.filter(r=>r.paid_amount !== null && r.paid_amount !== undefined);
+  
   const actors = new Map<string,{name:string;logs:Set<string>;roles:Map<string,Set<string>>}>();
   attended.forEach(r=>r.casts?.forEach(c=>{
     if (c.confirmation !== "confirmed" || !c.actor_name || /^(未定|未確認)$/u.test(c.actor_name)) return;
@@ -92,16 +115,16 @@ export function summarize(records: ResumeRecord[], today: string) {
     theatre:attended.filter(r=>r.event_kind!=="concert").length,
     annual:attended.filter(r=>r.event_kind!=="concert"&&r.watched_on.startsWith(today.slice(0,4))).length,
     concerts:attended.filter(r=>r.event_kind==="concert").length,
-    paidTotal:paid.reduce((sum,r)=>sum+r.paid_amount!,0),unknownAmounts:attended.length-paid.length,
+    paidTotal:ticketTotals(attended,today).amount,unknownAmounts:ticketTotals(attended,today).missing,
     moneyGroups:["year","month","work","category"].map(group=>{
       const sums=new Map<string,{amount:number;missing:number}>();
       attended.forEach(r=>{const label=group==="year"?r.watched_on.slice(0,4):group==="month"?r.watched_on.slice(0,7):group==="work"?r.work_title:r.category||"未登録";
-        const item=sums.get(label)||{amount:0,missing:0};if(r.paid_amount==null)item.missing++;else item.amount+=r.paid_amount;sums.set(label,item);});
+        const item=sums.get(label)||{amount:0,missing:0};const tickets=ticketTotals([r],today);item.missing+=tickets.missing;item.amount+=tickets.amount;sums.set(label,item);});
       return {group,rows:[...sums].map(([label,v])=>({label,...v})).sort((a,b)=>a.label.localeCompare(b.label,"ja"))};
     }),
     years:by(r=>r.watched_on.slice(0,4)),months:by(r=>r.watched_on.slice(0,7)),
     works:by(r=>r.work_title),theaters:by(r=>r.theater||"未登録"),categories:by(r=>r.category||"未登録"),
-    actors:[...actors.values()].map(a=>({name:a.name,count:a.logs.size,logIds:[...a.logs],roles:[...a.roles].map(([label,ids])=>({label,count:ids.size}))}))
+    actors:[...actors.values()].map(a=>({name:a.name,count:a.logs.size,logIds:[...a.logs],first:attended.filter(r=>a.logs.has(r.id)).map(r=>r.watched_on).sort()[0],last:attended.filter(r=>a.logs.has(r.id)).map(r=>r.watched_on).sort().at(-1),roles:[...a.roles].map(([label,ids])=>({label,count:ids.size}))}))
       .sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,"ja")),
   };
 }
@@ -174,4 +197,25 @@ export function migrationCandidates(activities:ActivitySource[],plans:PlanSource
       suggestedStatus:(p.status==="cancelled"?"cancelled":p.status==="not_selected"?"lost":"planned") as ResumeStatus,
     })),
   ].sort((a,b)=>b.date.localeCompare(a.date)||(b.time||"").localeCompare(a.time||""));
+}
+
+export function yearbookFacts(records:ResumeRecord[],today:string,year:string){
+ const attended=[...new Map(records.map(r=>[r.id,r])).values()].filter(r=>contributes(r,today)).sort((a,b)=>(a.watched_on+(a.start_time||"")+a.id).localeCompare(b.watched_on+(b.start_time||"")+b.id));
+ const first=(key:(r:ResumeRecord)=>string)=>{const seen=new Set<string>();return attended.flatMap(r=>{const name=key(r),k=nameKey(name);if(!k||seen.has(k))return [];seen.add(k);return r.watched_on.startsWith(year)?[{name,date:r.watched_on,logId:r.id}]:[]})};
+ const actorFirst=new Map<string,{name:string;date:string;logId:string}>();
+ attended.forEach(r=>r.casts?.filter(c=>c.confirmation==="confirmed").forEach(c=>{const key=nameKey(c.actor_name);if(key&&!actorFirst.has(key))actorFirst.set(key,{name:c.actor_name,date:r.watched_on,logId:r.id})}));
+ const theatre=attended.filter(r=>r.event_kind!=="concert");
+ return {works:first(r=>r.work_title),theaters:first(r=>r.theater||""),actors:[...actorFirst.values()].filter(a=>a.date.startsWith(year)),
+ milestones:[1,10,25,50,100,200,500,1000].flatMap(n=>{const r=theatre[n-1];return r?.watched_on.startsWith(year)?[{count:n,date:r.watched_on,logId:r.id,title:r.work_title}]:[]}),
+ occasions:attended.filter(r=>r.watched_on.startsWith(year)&&r.occasion)};
+}
+
+export function validateAttendeeSeats(people:Attendance[]){
+ const tickets=people.filter(p=>["planned","attended"].includes(p.status));
+ const key=(p:Attendance)=>[p.seat_floor,p.seat_row,p.seat_number,p.seat_block].map(v=>(v||"").normalize("NFKC").replace(/[階列番\\s]/gu,"").toUpperCase()).join("|");
+ if(tickets.length===2&&tickets.every(p=>p.seat_floor&&p.seat_row&&p.seat_number)&&key(tickets[0])===key(tickets[1]))throw new Error("二人の座席が同じです。各チケットの座席を確認してください。");
+}
+
+export function castHistoryFor(records:ResumeRecord[],work:string,role:string,actor:string,today:string){
+ return [...new Map(records.map(r=>[r.id,r])).values()].filter(r=>contributes(r,today)&&nameKey(r.work_title)===nameKey(work)&&r.casts?.some(c=>c.confirmation==="confirmed"&&nameKey(c.role_name||"")===nameKey(role)&&nameKey(c.actor_name)===nameKey(actor))).sort((a,b)=>b.watched_on.localeCompare(a.watched_on));
 }

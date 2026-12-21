@@ -174,4 +174,4 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   keys=[(s["floor"],s["row"],s["number"]) for s in seats]
   counts=collections.Counter((s["floor"],s["row"]) for s in seats)
   print("EXTRACTION_CHECK "+json.dumps({"polygons":len(polygons),"numbered":len(numbered),"assigned":len(seats),"unknown":len(unknown),"unassignedGlyphs":len(unassigned),"unique":len(set(keys)),"floorGap":gap,"rowCounts":[[list(k),v] for k,v in sorted(counts.items())],"unknownExamples":unknown[:12]},ensure_ascii=False),flush=True)
-  print("EXTRACTED_SEATS "+json.dumps({"source":source,"viewBox":list(page.rect),"rowLabels":[{"floor":str(l["floor"]),"row":str(l["row"]),"x":round(l["point"][0],3),"y":round(l["point"][1],3)} for l in label if not autumn or l["floor"]==2 or l["row"]>=3],"seats":seats},ensure_ascii=False),flush=True)
+  print("EXTRACTED_SEATS "+json.dumps({"source":source,"viewBox":list(page.rect),"rowLabels":[{"floor":str(l["floor"]),"row":str(l["row"]),"x":round(l["point"][0],3),"y":round(l["point"][1],3)} for l in label if not autumn or l["floor"]==2 or l["row"]>=3],"seats":seats,"unavailableSeats":excluded},ensure_ascii=False),flush=True)

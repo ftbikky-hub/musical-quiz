@@ -6,7 +6,13 @@ on:
       - 'scripts/inspect-seat-pdfs.py'
       - 'scripts/seat-structure.py'
       - 'scripts/extract-jiyu-seats.py'
+      - 'scripts/extract-osaka-seats.py'
+      - 'scripts/extract-mtg-seats.py'
+      - 'scripts/extract-maihama-seats.py'
       - 'scripts/theater-ticket-sources.mjs'
+      - 'scripts/seat-review-diagnostics.py'
+      - 'scripts/theater-more-sources.mjs'
+      - 'scripts/theater-concert-sources.mjs'
       - '.github/workflows/theater-seat-sources.yml'
 permissions:
   contents: read
@@ -25,17 +31,54 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: seat-research
-          key: official-seat-pdf-v2
+          key: official-seat-extended-v1
+          restore-keys: official-seat-pdf-v2
       - run: node scripts/theater-seat-sources.mjs
       - run: |
           python3 -m venv .seat-venv
           .seat-venv/bin/pip install PyMuPDF==1.26.6
+      - run: .seat-venv/bin/python scripts/seat-review-diagnostics.py
       - name: Inspect outlined Jiyu numerals against the official first row
         run: .seat-venv/bin/python scripts/extract-jiyu-seats.py
         continue-on-error: true
+      - name: Inspect the official Osaka lettered layout
+        run: .seat-venv/bin/python scripts/extract-osaka-seats.py
+      - run: .seat-venv/bin/python scripts/extract-maihama-seats.py
+      - run: .seat-venv/bin/python scripts/extract-mtg-seats.py
       - run: .seat-venv/bin/python scripts/inspect-seat-pdfs.py
 
       - run: .seat-venv/bin/python scripts/seat-structure.py
+
+  more-sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - uses: actions/cache@v4
+        with:
+          path: seat-research
+          key: official-seat-extended-v1
+          restore-keys: official-seat-pdf-v2
+      - run: node scripts/theater-more-sources.mjs
+
+  concert-sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - uses: actions/cache@v4
+        with:
+          path: concert-research
+          key: official-concert-proof-v1
+      - run: node scripts/theater-concert-sources.mjs
 
   ticket-sources:
     runs-on: ubuntu-latest
@@ -50,5 +93,25 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ticket-research
-          key: official-ticket-proof-v1
+          key: official-ticket-proof-v3
       - run: node scripts/theater-ticket-sources.mjs
+
+  ocr-dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --package-lock-only --ignore-scripts --save-exact tesseract.js@6.0.1 @tesseract.js-data/eng@1.0.0 @tesseract.js-data/jpn@1.0.0
+      - run: node --input-type=module -e 'import fs from "node:fs"; console.log("OCR_PACKAGE_LOCK "+JSON.stringify(JSON.parse(fs.readFileSync("package-lock.json","utf8")))); console.log("OCR_PACKAGE "+JSON.stringify(JSON.parse(fs.readFileSync("package.json","utf8"))));'
+      - name: Inspect pinned local language data packages
+        run: |
+          node --input-type=module <<'NODE'
+          import {execFileSync} from "node:child_process";
+          for(const name of ["@tesseract.js-data/eng","@tesseract.js-data/jpn"]){
+            const data=JSON.parse(execFileSync("npm",["pack","--dry-run","--json","--ignore-scripts",name+"@1.0.0"],{encoding:"utf8"}))[0];
+            console.log("OCR_DATA_PACKAGE "+JSON.stringify({name,version:data.version,integrity:data.integrity,files:data.files.map(f=>({path:f.path,size:f.size}))}));
+          }
+          NODE

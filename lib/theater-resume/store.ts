@@ -15,7 +15,10 @@ export async function listResume(){
  for(let from=0;;from+=500){
   const r=await db.from("theater_logs").select("*,casts:theater_log_casts(*),photos:theater_log_photos(*)").eq("user_id",userId).order("watched_on",{ascending:false}).order("id").range(from,from+499);
   if(r.error)throw new Error("観劇履歴書を取得できません");
-  rows.push(...r.data as ResumeRow[]);if(r.data.length<500)break;
+  const ids=r.data.map(l=>l.id);
+  const tickets=ids.length?await db.from("theater_log_attendees").select("*,person:theater_journal_people(kind,display_name)").eq("owner_id",userId).in("log_id",ids):{data:[],error:null};
+  if(tickets.error)throw new Error("観劇者情報を取得できません");
+  rows.push(...(r.data as ResumeRow[]).map(row=>({...row,attendees:(tickets.data||[]).filter(p=>p.log_id===row.id).map(p=>({...p,kind:p.person.kind,display_name:p.person.display_name}))})));if(r.data.length<500)break;
  }
  return rows;
 }
@@ -78,4 +81,11 @@ export async function enrichResumeCast(row:ResumeRow,session?:Awaited<ReturnType
   if(result.error)throw new Error("キャストの補完結果を保存できません");
  }
  return resolved;
+}
+
+export async function journalPartnerName(){
+ const {db,userId}=await resumeStore();
+ const r=await db.from("theater_journal_people").select("display_name").eq("owner_id",userId).eq("kind","partner").maybeSingle();
+ if(r.error)throw new Error("観劇者の表示名を取得できません");
+ return r.data?.display_name||"パートナー";
 }
