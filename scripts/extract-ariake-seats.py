@@ -78,6 +78,8 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   print("ARIAKE_CALIBRATION "+json.dumps({"count":len(calibration),"expected":len(sequence),"rects":[list(g["rect"]) for g in calibration]}),flush=True)
   pix=page.get_pixmap(matrix=fitz.Matrix(7,7),clip=fitz.Rect(235,97,385,125),alpha=False)
   print("ARIAKE_CALIBRATION_CROP "+json.dumps({"jpeg":base64.b64encode(pix.tobytes("jpeg",jpg_quality=92)).decode()}),flush=True)
+  pix=page.get_pixmap(matrix=fitz.Matrix(5,5),clip=fitz.Rect(100,95,520,285),alpha=False)
+  print("ARIAKE_FRONT_CROP "+json.dumps({"jpeg":base64.b64encode(pix.tobytes("jpeg",jpg_quality=92)).decode()}),flush=True)
   if len(calibration)!=len(sequence):raise RuntimeError("Printed centre row calibration must be reviewed")
   templates={}
   for char,g in zip(sequence,calibration):
@@ -86,7 +88,11 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   if set(templates)!=set("0123456789"):raise RuntimeError("Incomplete printed digits")
   glyphs=[]
   for g in glyph_candidates:
-   matches=[char for char,t in templates.items() if affine(g,t)[0]<.025 and .65<affine(g,t)[3]<1.25]
+   matches=[]
+   for char,t in templates.items():
+    err,mx,my,ratio=affine(g,t)
+    # 6 and 9 share an affine outline after a half turn; official text is upright.
+    if err<.025 and .65<ratio<1.25 and mx.real>0 and my.imag>0 and abs(cmath.phase(mx))<.45:matches.append(char)
    if len(matches)==1:glyphs.append(dict(g,char=matches[0]))
   raster=page.get_pixmap(matrix=fitz.Matrix(5,5),colorspace=fitz.csGRAY,alpha=False);pixels=raster.samples
   def gray(x,y):return pixels[max(0,min(raster.height-1,round(y*5)))*raster.stride+max(0,min(raster.width-1,round(x*5)))]
@@ -129,7 +135,9 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
     print("ARIAKE_ROW_REVIEW "+json.dumps({"floor":floor,"block":block,"expected":expected,"bands":[[round(statistics.median(s["ordinate"] for s in band),2),[s["number"] for s in sorted(band,key=lambda s:s["center"][0])]] for band in bands]}),flush=True)
     if len(bands)!=expected:raise RuntimeError("Printed normal row count mismatch")
     for row,band in enumerate(bands,1):
-     for s in band:output.append({"floor":str(floor),"row":str(row),"number":s["number"],"block":str(block+1),"points":[[round(x,3),round(y,3)] for x,y in s["points"]],"path":s["path"]})
+     for s in band:
+      if floor==1 and row<=12 and block!=1 and int(s["number"])<=2:continue # wheelchair bay labels
+      output.append({"floor":str(floor),"row":str(row),"number":s["number"],"block":str(block+1),"points":[[round(x,3),round(y,3)] for x,y in s["points"]],"path":s["path"]})
   keys=[(s["floor"],s["row"],s["number"]) for s in output]
   if len(set(keys))!=len(keys):raise RuntimeError("Duplicate source identities")
   print("ARIAKE_RESEARCH_CANDIDATE "+json.dumps({"source":source,"viewBox":list(page.rect),"seats":output,"unassigned":ambiguous},ensure_ascii=False),flush=True)
