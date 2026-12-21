@@ -14,7 +14,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  return <main className="max-w-2xl mx-auto w-full p-5 space-y-5">
   <Link href="/theater-log">← 私の観劇履歴書</Link><p>{row.watched_on} {row.start_time?.slice(0,5)} ／ {row.performance_slot==="matinee"?"マチネ":row.performance_slot==="soiree"?"ソワレ":"公演回未確認"}</p>
   <h1 className="text-2xl font-semibold">{row.work_title}</h1><p>{row.theater} ／ {row.category}</p>
-  {attendeesOf(row).map(p=><section key={p.kind} className="border p-4"><h2>{p.kind==="self"?"私":p.display_name||"パートナー"}</h2><p>{seatLabel(p)||p.legacy_seat||"座席未登録"} {p.seat_block}</p><p>実支払額：{p.paid_amount==null?"未登録":p.paid_amount.toLocaleString("ja-JP")+"円"} ／ {p.status==="attended"?"観劇済み":p.status==="planned"?"予定":p.status}</p></section>)}
+  {attendeesOf(row).map(p=><section key={p.kind} className="border p-4"><h2>{p.kind==="self"?"私":p.display_name||"パートナー"}</h2><p>{seatLabel(p)||p.legacy_seat||"座席未登録"}</p><p>実支払額：{p.paid_amount==null?"未登録":p.paid_amount.toLocaleString("ja-JP")+"円"} ／ {p.status==="attended"?"観劇済み":p.status==="planned"?"予定":p.status}</p></section>)}
   <Link href={"/theater-log/read?log="+id}>チケット・キャスト表を読み取る</Link><MemoryExport rows={[row]} today={new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Tokyo"})} title={row.work_title}/>
   {warning&&<p role="status">{warning}</p>}
   <div className="flex gap-4"><Link href={"/theater-log/"+id+"/edit"}>編集</Link><form action={confirmResume}><input type="hidden" name="id" value={id}/><button>観劇済みを確認</button></form><form action={refreshResumeCast}><input type="hidden" name="id" value={id}/><button>キャストを再照合</button></form></div>

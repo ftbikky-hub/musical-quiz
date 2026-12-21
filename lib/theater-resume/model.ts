@@ -65,12 +65,12 @@ export function normalizeTime(value: string | null | undefined) {
   if (!match || +match[1]>23 || +match[2]>59 || (match[3] && +match[3]>59)) throw new Error("開演時刻を確認してください");
   return match[1]+":"+match[2];
 }
-export function seatLabel(seat: Pick<ResumeRecord,"seat_floor"|"seat_row"|"seat_number"|"seat_class">) {
+export function seatLabel(seat: Pick<ResumeRecord,"seat_floor"|"seat_row"|"seat_number"|"seat_class"> & {seat_block?:string|null}) {
   const part = (value: string | null | undefined, suffix: string) => {
     const text = value?.normalize("NFKC").trim() || "";
     return text ? text.endsWith(suffix) ? text : text+suffix : "";
   };
-  return [part(seat.seat_floor,"階")+part(seat.seat_row,"列")+part(seat.seat_number,"番"),
+  return [part(seat.seat_floor,"階")+part(seat.seat_block,"ブロック")+part(seat.seat_row,"列")+part(seat.seat_number,"番"),
     part(seat.seat_class,"席")].filter(Boolean).join("・");
 }
 export function eventKey(record: Pick<ResumeRecord,"watched_on"|"work_title"|"theater"|"start_time"|"performance_slot">) {
