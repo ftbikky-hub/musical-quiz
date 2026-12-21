@@ -31,3 +31,13 @@ test("Autumn layout omits the removed front rows and retains the printed floor/r
  assert.equal(autumn.rowLabels.filter(l=>l.floor==="1").length,40);
  assert.ok(autumn.seats.some(s=>s.floor==="2"&&s.row==="11"));
 });
+
+test("Osaka keeps printed letter rows, actual aisles and non-selling seats distinct",()=>{
+ const l=layouts.find(l=>l.id==="osaka-notredame-09210079");
+ assert.equal(l.seats.length,1080);assert.equal(l.unavailableSeats.length,45);
+ const has=(floor,row,number)=>l.seats.some(s=>seatKey(s.floor,s.row,s.number)===seatKey(floor,row,number));
+ assert.ok(has("1","B","28"));assert.ok(has("1","U","28"));assert.ok(has("1","U","29"));
+ assert.ok(has("2","M","12"));assert.ok(has("2","M","38"));assert.ok(!has("2","M","20"),"balcony centre has no M row");
+ assert.ok(!has("1","U","1"),"wheelchair spaces are not normal chairs");
+ for(const seat of l.unavailableSeats)assert.ok(!has(seat.floor,seat.row,seat.number));
+});

@@ -1,8 +1,8 @@
 import type {ResumeRecord} from "../theater-resume/model.ts";
 import {nameKey,venueKey,attendeesOf} from "../theater-resume/model.ts";
 export type SeatPoint=[number,number];
-export type OfficialSeat={floor:string;row:string;number:string;block:string;points:SeatPoint[]};
-export type SeatLayout={id:string;theater:string;work:string;aliases:string[];label:string;sourceUrl:string;sourcePage:string;sha256:string;checkedAt:string;viewBox:number[];rowLabels?:{floor:string;row:string;x:number;y:number}[];seats:OfficialSeat[]};
+export type OfficialSeat={floor:string;row:string;number:string;block:string;points:SeatPoint[];path?:string};
+export type SeatLayout={id:string;theater:string;work:string;aliases:string[];label:string;sourceUrl:string;sourcePage:string;sha256:string;checkedAt:string;viewBox:number[];validFrom?:string|null;validTo?:string|null;unavailableSeats?:OfficialSeat[];backgroundUrl?:string;labelFontSize?:number;rowLabels?:{floor:string;row:string;x:number;y:number}[];seats:OfficialSeat[]};
 export function seatPart(value:string|null|undefined,kind:"floor"|"row"|"number"){
  let s=(value||"").normalize("NFKC").replace(/[\s　]/gu,"").toUpperCase();
  if(kind==="floor")s=s.replace(/階$/u,"");if(kind==="row")s=s.replace(/列$/u,"");if(kind==="number")s=s.replace(/番$/u,"");
