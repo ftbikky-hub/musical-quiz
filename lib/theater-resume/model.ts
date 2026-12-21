@@ -11,11 +11,33 @@ export type ResumeRecord = {
   theater: string | null; start_time?: string | null; category?: string;
   event_kind?: ResumeKind; attendance_status?: ResumeStatus;
   paid_amount?: number | null; reference_amount?: number | null;
+  attendees?: Attendance[];
   seat_layout_id?:string|null;
   seat_floor?: string | null; seat_row?: string | null; seat_number?: string | null; seat_class?: string | null;
   source_activity_id?: string | null; source_plan_id?: string | null;
   casts?: {actor_name: string; role_name: string | null; confirmation?: string}[];
 };
+export type PersonKind="self"|"partner";
+export type Audience="self"|"partner"|"together"|"all";
+export type Attendance={person_id?:string;kind:PersonKind;display_name?:string;active?:boolean;status:ResumeStatus;paid_amount?:number|null;seat_floor?:string|null;seat_block?:string|null;seat_row?:string|null;seat_number?:string|null;seat_class?:string|null;seat_layout_id?:string|null;legacy_seat?:string|null};
+export function attendeesOf(r:ResumeRecord):Attendance[]{
+ return r.attendees?.length?r.attendees.filter(a=>a.active!==false):[{kind:"self",status:r.attendance_status||"planned",paid_amount:r.paid_amount,seat_floor:r.seat_floor,seat_row:r.seat_row,seat_number:r.seat_number,seat_class:r.seat_class,seat_layout_id:r.seat_layout_id}];
+}
+export function audienceRecords(records:ResumeRecord[],audience:Audience,today:string){
+ return records.flatMap(r=>{
+  const people=attendeesOf(r);
+  const chosen=audience==="all"?people:audience==="together"?(people.some(p=>p.kind==="self"&&p.status==="attended")&&people.some(p=>p.kind==="partner"&&p.status==="attended")?people:[]):people.filter(p=>p.kind===audience);
+  if(!chosen.length)return [];
+  const actual=chosen.filter(p=>p.status==="attended"&&r.watched_on<=today);
+  return [{...r,attendance_status:actual.length?"attended" as const:chosen.some(p=>p.status==="planned")?"planned" as const:chosen[0].status,
+   paid_amount:actual.length&&actual.every(p=>p.paid_amount!=null)?actual.reduce((sum,p)=>sum+p.paid_amount!,0):null,
+   attendees:chosen}];
+ });
+}
+export function ticketTotals(records:ResumeRecord[],today:string){
+ const tickets=records.filter(r=>r.watched_on<=today).flatMap(attendeesOf).filter(p=>p.status==="attended");
+ return {amount:tickets.reduce((n,p)=>n+(p.paid_amount??0),0),missing:tickets.filter(p=>p.paid_amount==null).length,tickets:tickets.length};
+}
 export function nameKey(value: string) {
   return value.normalize("NFKC").replace(/[\s　]/gu, "").toLocaleLowerCase("ja");
 }

@@ -1,0 +1,22 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {audienceRecords,ticketTotals,summarize} from "../lib/theater-resume/model.ts";
+const day="2026-12-20",base={id:"one",watched_on:day,work_title:"作品",theater:"劇場",performance_slot:"matinee",event_kind:"musical",casts:[{actor_name:"俳優",role_name:"役",confirmation:"confirmed"}]};
+test("shared performance counted once, each attendee once, unknown price remains missing",()=>{
+ const rows=[{...base,attendees:[{kind:"self",status:"attended",paid_amount:10000},{kind:"partner",status:"attended",paid_amount:null}]}];
+ for(const audience of ["self","partner","together","all"])assert.equal(summarize(audienceRecords(rows,audience,day),day).theatre,1);
+ assert.deepEqual(ticketTotals(audienceRecords(rows,"all",day),day),{amount:10000,missing:1,tickets:2});
+ assert.equal(summarize(audienceRecords(rows,"all",day),day).actors[0].count,1);
+});
+test("cancelled and future tickets excluded and together requires both actually attended",()=>{
+ const rows=[{...base,attendees:[{kind:"self",status:"attended",paid_amount:0},{kind:"partner",status:"cancelled",paid_amount:10000}]}];
+ assert.equal(audienceRecords(rows,"together",day).length,0);
+ assert.equal(summarize(audienceRecords(rows,"partner",day),day).theatre,0);
+ assert.deepEqual(ticketTotals(audienceRecords(rows,"all",day),day),{amount:0,missing:0,tickets:1});
+ assert.equal(summarize(audienceRecords([{...rows[0],watched_on:"2027-01-01"}],"self",day),day).theatre,0);
+});
+test("legacy rows remain self only and repeated record IDs never double count",()=>{
+ const row={...base,attendance_status:"attended",paid_amount:3000};
+ assert.equal(audienceRecords([row],"partner",day).length,0);
+ assert.equal(summarize(audienceRecords([row,row],"self",day),day).theatre,1);
+});

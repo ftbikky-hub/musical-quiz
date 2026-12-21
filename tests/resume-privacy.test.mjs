@@ -36,6 +36,7 @@ async function setup(oldDefaults=false){
  if(oldDefaults)await db.exec("grant all on theater_logs,theater_log_casts,theater_log_photos,theater_log_companions to anon,authenticated,service_role");
  await db.exec(await readFile(new URL("../supabase/migrations/20261220143751_theater_resume_stage1.sql",import.meta.url),"utf8"));
  await db.exec(await readFile(new URL("../supabase/migrations/20261220152303_theater_resume_seat_layouts.sql",import.meta.url),"utf8"));
+ await db.exec(await readFile(new URL("../docs/theater-resume-attendees.sql",import.meta.url),"utf8"));
  return db;
 }
 const doc=(extra={})=>({watched_on:"2026-12-17",start_time:"13:30",performance_slot:"matinee",work_title:"試験作品",theater:"試験劇場",category:"劇団四季",event_kind:"musical",attendance_status:"planned",...extra});
@@ -152,5 +153,45 @@ test("official seating layout selection is stored without changing owner or sour
   assert.equal((await db.query("select seat_layout_id from theater_logs where id=$1",[id])).rows[0].seat_layout_id,"spring-frozen-40230084");
   await db.query("select public.save_theater_resume($1,$2::jsonb)",[a,JSON.stringify({id,watched_on:"2026-12-17",work_title:"アナと雪の女王",theater:"JR東日本四季劇場［春］",performance_slot:"matinee",attendance_status:"attended"})]);
   assert.equal((await db.query("select seat_layout_id from theater_logs where id=$1",[id])).rows[0].seat_layout_id,"spring-frozen-40230084","old call sites preserve the reviewed layout");
+ }finally{await db.close()}
+});
+
+test("one shared performance has independent owned tickets, no duplicate casts or source records",async()=>{
+ const db=await setup();
+ try{
+ await db.exec("set role service_role");
+ const id="00000000-0000-4000-8000-000000000055";
+ const visit=doc({id,attendees:[{kind:"self",status:"attended",paid_amount:12000,seat_row:"A",seat_number:"1"},{kind:"partner",status:"planned",paid_amount:null,seat_row:"A",seat_number:"2"}],casts:[{actor_name:"本人確認",role_name:"役"}]});
+ await db.query("select save_theater_visit($1,$2)",[a,JSON.stringify(visit)]);
+ assert.equal((await db.query("select count(*)::int n from theater_logs")).rows[0].n,1);
+ assert.equal((await db.query("select count(*)::int n from theater_log_casts")).rows[0].n,1);
+ let tickets=(await db.query("select status,paid_amount from theater_log_attendees order by paid_amount nulls last")).rows;
+ assert.deepEqual(tickets,[{status:"attended",paid_amount:12000},{status:"planned",paid_amount:null}]);
+ await assert.rejects(db.query("select save_theater_visit($1,$2)",[b,JSON.stringify(visit)]),/Record not owned/);
+ await assert.rejects(db.query("select save_theater_visit($1,$2)",[a,JSON.stringify({...visit,attendees:[visit.attendees[0],visit.attendees[0]]})]),/Duplicate attendee/);
+ await db.query("select save_theater_visit($1,$2)",[a,JSON.stringify({...visit,casts:undefined,attendees:[{kind:"partner",status:"attended",paid_amount:0,seat_row:"B",seat_number:"3"}]})]);
+ tickets=(await db.query("select active,paid_amount from theater_log_attendees order by paid_amount")).rows;
+ assert.deepEqual(tickets,[{active:true,paid_amount:0},{active:false,paid_amount:12000}],"deselected tickets retained without being counted");
+ await db.query("select rename_journal_partner($1,$2)",[a,"思い出の相棒"]);
+ assert.equal((await db.query("select display_name from theater_journal_people where owner_id=$1 and kind='partner'",[a])).rows[0].display_name,"思い出の相棒");
+ await db.exec("reset role;set role anon");
+ await assert.rejects(db.query("select * from theater_log_attendees"),/permission denied/);
+ await db.exec("reset role");await db.query("select set_config('request.jwt.claim.sub',$1,false)",[b]);await db.exec("set role authenticated");
+ assert.equal((await db.query("select * from theater_log_attendees")).rows.length,0);
+ assert.equal((await db.query("select * from theater_journal_people")).rows.length,0);
+ await assert.rejects(db.query("select save_theater_visit($1,$2)",[a,JSON.stringify(visit)]),/permission denied/);
+ }finally{await db.close()}
+});
+test("planned manual cast is not an appearance and actual data can replace it",async()=>{
+ const db=await setup();
+ try{
+ await db.exec("set role service_role");
+ const id="00000000-0000-4000-8000-000000000066",visit=doc({id,casts:[{actor_name:"予定者",role_name:"役"}],attendees:[{kind:"self",status:"planned"}]});
+ await db.query("select save_theater_visit($1,$2)",[a,JSON.stringify(visit)]);
+ assert.equal((await db.query("select confirmation from theater_log_casts")).rows[0].confirmation,"planned");
+ await db.query("select save_theater_visit($1,$2)",[a,JSON.stringify({...visit,casts:undefined,attendees:[{kind:"self",status:"attended"}]})]);
+ const context={...(await db.query("select * from theater_logs where id=$1",[id])).rows[0],watched_on:visit.watched_on};
+ await db.query("select fill_resume_casts($1,$2,$3,$4)",[a,id,JSON.stringify(context),JSON.stringify([{role_name:"役",actors:["実際の出演者"],source_kind:"actual",confirmation:"confirmed"}])]);
+ assert.equal((await db.query("select actor_name from theater_log_casts")).rows[0].actor_name,"実際の出演者");
  }finally{await db.close()}
 });
