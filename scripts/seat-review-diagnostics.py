@@ -1,0 +1,10 @@
+import fitz,json,base64,collections
+from pathlib import Path
+for file in ("40080085.pdf","09210079.pdf"):
+ p=fitz.open("seat-research/"+file)[0]
+ pix=p.get_pixmap(matrix=fitz.Matrix(2,2),alpha=False)
+ print("OFFICIAL_REVIEW_IMAGE "+json.dumps({"file":file,"jpeg":base64.b64encode(pix.tobytes("jpeg",jpg_quality=85)).decode()}),flush=True)
+ if file=="09210079.pdf":
+  spans=[s for b in p.get_text("dict")["blocks"] for l in b.get("lines",[]) for s in l["spans"]]
+  print("OSAKA_TOP_SPANS "+json.dumps([{"font":s["font"],"size":s["size"],"text":s["text"],"origin":s["origin"]} for s in spans if s["origin"][1]<170 and s["size"]<9],ensure_ascii=False),flush=True)
+  print("OSAKA_TOP_DRAWINGS "+json.dumps([{"rect":list(d["rect"]),"items":len(d["items"]),"kinds":[x[0] for x in d["items"]]} for d in p.get_drawings() if d["rect"].y1<180 and d["rect"].width>6 and d["rect"].height>6])[:20000],flush=True)
