@@ -7,6 +7,7 @@ on:
       - 'scripts/seat-structure.py'
       - 'scripts/extract-jiyu-seats.py'
       - 'scripts/extract-osaka-seats.py'
+      - 'scripts/extract-mtg-seats.py'
       - 'scripts/theater-ticket-sources.mjs'
       - 'scripts/seat-review-diagnostics.py'
       - 'scripts/theater-more-sources.mjs'
@@ -40,6 +41,7 @@ jobs:
         continue-on-error: true
       - name: Inspect the official Osaka lettered layout
         run: .seat-venv/bin/python scripts/extract-osaka-seats.py
+      - run: .seat-venv/bin/python scripts/extract-mtg-seats.py
       - run: .seat-venv/bin/python scripts/inspect-seat-pdfs.py
 
       - run: .seat-venv/bin/python scripts/seat-structure.py

@@ -57,6 +57,13 @@ try{
  console.log("SEAT_MAP_PREVIEW "+JSON.stringify({png:(await readFile("artifacts/resume/iphone-seat-map.png")).toString("base64")}));
  await page.getByLabel("座席マップの階",{exact:true}).selectOption("2");
  await page.getByRole("button",{name:"2階1列14番・0回",exact:true}).waitFor();
+ await page.getByLabel("劇場・座席図の版",{exact:true}).selectOption("osaka-notredame-09210079");
+ await page.getByRole("button",{name:"1階B列28番・0回",exact:true}).waitFor();
+ await page.getByLabel("座席マップの階",{exact:true}).selectOption("2");
+ await page.getByRole("button",{name:"2階M列38番・0回",exact:true}).waitFor();
+ assert.equal(await page.getByRole("button",{name:"2階M列20番・0回",exact:true}).count(),0);
+ await page.screenshot({path:"artifacts/resume/iphone-osaka.png",fullPage:true});
+ console.log("OSAKA_MAP_PREVIEW "+JSON.stringify({png:(await readFile("artifacts/resume/iphone-osaka.png")).toString("base64")}));
  await page.getByRole("button",{name:"観劇記録",exact:true}).click();
  await page.getByRole("link",{name:"＋ 手動で記録する"}).click();
  await page.getByLabel("観劇日",{exact:true}).fill(today);
