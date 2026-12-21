@@ -180,7 +180,7 @@ try{
  assert.equal(rows.length,savedCount,"OCR review creates no new record");
  await page.getByRole("button",{name:"履歴書に保存",exact:true}).click();
  await page.getByRole("heading",{name:"アナと雪の女王",exact:true}).waitFor();
- assert.equal(rows.length,5,"OCR edit reuses original performance");
+ assert.equal(rows.length,savedCount,"OCR edit reuses original performance");
  await page.goto("http://127.0.0.1:3000/plans/"+planId+"/edit");
  await page.getByLabel("作品名",{exact:true}).fill("アナ雪");
  await page.getByRole("option",{name:"アナと雪の女王",exact:true}).click();
