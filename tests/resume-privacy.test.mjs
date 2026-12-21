@@ -37,7 +37,7 @@ async function setup(oldDefaults=false){
  await db.exec(await readFile(new URL("../supabase/migrations/20261220143751_theater_resume_stage1.sql",import.meta.url),"utf8"));
  await db.exec(await readFile(new URL("../supabase/migrations/20261220152303_theater_resume_seat_layouts.sql",import.meta.url),"utf8"));
  await db.exec(await readFile(new URL("../supabase/migrations/20261221090157_theater_resume_attendees.sql",import.meta.url),"utf8"));
- await db.exec(await readFile(new URL("../docs/theater-resume-occasion.sql",import.meta.url),"utf8"));
+ await db.exec(await readFile(new URL("../supabase/migrations/20261221091200_theater_resume_occasion.sql",import.meta.url),"utf8"));
  return db;
 }
 const doc=(extra={})=>({watched_on:"2026-12-17",start_time:"13:30",performance_slot:"matinee",work_title:"試験作品",theater:"試験劇場",category:"劇団四季",event_kind:"musical",attendance_status:"planned",...extra});

@@ -82,7 +82,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   for floor in (1,2):
    labs=[l for l in labels if l["floor"]==floor];columns=[]
    for x in sorted(l["point"][0] for l in labs):
-    if not columns or x-columns[-1][-1]>6:columns.append([x])
+    if not columns or x-columns[-1][-1]>25:columns.append([x])
     else:columns[-1].append(x)
    if len(columns)!=2:raise RuntimeError(f"Official aisle-label columns do not match floor={floor} split={split} ys={ys[:3]}..{ys[-3:]} columns={columns}")
    cuts=[statistics.median(xs) for xs in columns]
@@ -94,7 +94,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
      v=g["center"][1]-slope*g["center"][0]
      if not bands or v-bands[-1][-1][0]>5:bands.append([])
      bands[-1].append((v,g))
-    adjacent=[l for l in labs if block==1 or abs(l["point"][0]-cuts[0 if block==0 else 1])<7]
+    adjacent=[l for l in labs if block==1 or (l["point"][0]<sum(cuts)/2 if block==0 else l["point"][0]>sum(cuts)/2)]
     labproj={r:statistics.median(l["point"][1]-slope*l["point"][0] for l in adjacent if l["row"]==r) for r in set(l["row"] for l in adjacent)}
     bandproj=[statistics.median(g["baseline"][1]-slope*g["baseline"][0] for v,g in band) for band in bands]
     offsets=[v-min(labproj.values(),key=lambda p:abs(v-p)) for v in bandproj];offset=statistics.median(offsets)

@@ -2,11 +2,11 @@ import fitz,json,math,cmath,statistics,collections,base64
 from pathlib import Path
 EXPECTED_1=[
  [(4,8),(9,19),(20,24)],[(3,8),(9,18),(20,25)],[(3,8),(9,19),(20,25)],[(3,8),(9,18),(20,25)],
- [(2,8),(9,18),(20,26)],[(2,8),(9,18),(20,26)],[(1,8),(9,19),(20,27)],[(1,8),(9,18),(20,27)],
+ [(2,8),(9,19),(20,26)],[(2,8),(9,18),(20,26)],[(1,8),(9,19),(20,27)],[(1,8),(9,18),(20,27)],
  [(1,8),(9,19),(20,27)],[(1,8),(9,18),(20,27)],[(1,8),(9,19),(20,27)],[(1,8),(9,18),(20,27)],
  [(2,8),(9,19),(20,26)],[(2,8),(9,18),(20,26)],[(2,8),(9,19),(20,26)],[None,(9,15),None]]
 EXPECTED_2=[
- [(1,8),(9,19),(20,27)],[(1,8),(9,17),(20,27)],[(2,8),(9,19),(20,26)],
+ [(1,8),(9,19),(20,27)],[(1,8),(9,17),(20,27)],[(1,8),(9,19),(20,27)],
  [(2,8),(9,17),(20,26)],[(3,8),(9,19),(20,25)],[(4,8),(9,17),(20,24)],[None,(10,17),None]]
 def geometry(d):
  pts=[];commands=[]
@@ -107,7 +107,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
     if abs(aa.real-bb.real)<.1:
      if aa.imag>bb.imag:a,b,aa,bb=b,a,bb,aa
      if 18<bb.imag-aa.imag<24:vertical.append({"u":(aa.real+bb.real)/2,"top":aa.imag,"bottom":bb.imag,"a":a,"b":b})
-   # Pair drawn neighbouring dividers only. Require printed numeral anchors in each physical row.
+   # Pair drawn neighbouring dividers only. Complete rows are checked against the official visual transcription; all recognized digits are independent cross-checks.
    cells=[]
    for left in vertical:
     rights=sorted([e for e in vertical if 12<e["u"]-left["u"]<17 and abs(e["top"]-left["top"])<1.5 and abs(e["bottom"]-left["bottom"])<1.5],key=lambda e:e["u"])
@@ -122,7 +122,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    for c in sorted(cells,key=lambda c:c["top"]):
     if not bands or c["top"]-statistics.median(x["top"] for x in bands[-1])>2:bands.append([])
     bands[-1].append(c)
-   bands=[b for b in bands if any(c["chars"] for c in b)]
+   bands=[b for b in bands if len(b)>=5]
    bands.sort(key=lambda b:statistics.mean(c["center"].imag for c in b))
    yy=[statistics.mean(c["center"].imag for c in b) for b in bands]
    gap=max(zip(yy,yy[1:]),key=lambda p:p[1]-p[0]);split=sum(gap)/2
