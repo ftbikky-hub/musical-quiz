@@ -1,6 +1,7 @@
 import fitz,json,base64,collections
 from pathlib import Path
-for file in ("40080085.pdf","09210079.pdf","09770019.pdf","15730073.pdf"):
+for file in ("40080085.pdf","09210079.pdf","09770019.pdf","15730073.pdf","40260057_2.pdf","09180079.pdf"):
+ if not Path("seat-research/"+file).exists():continue
  p=fitz.open("seat-research/"+file)[0]
  pix=p.get_pixmap(matrix=fitz.Matrix(2,2),alpha=False)
  print("OFFICIAL_REVIEW_IMAGE "+json.dumps({"file":file,"jpeg":base64.b64encode(pix.tobytes("jpeg",jpg_quality=85)).decode()}),flush=True)

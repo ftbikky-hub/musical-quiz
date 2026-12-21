@@ -63,6 +63,7 @@ jobs:
           path: seat-research
           key: official-seat-extended-v1
           restore-keys: official-seat-pdf-v2
+      - run: node scripts/theater-seat-sources.mjs
       - run: node scripts/theater-more-sources.mjs
 
   concert-sources:
