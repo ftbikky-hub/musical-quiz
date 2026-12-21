@@ -138,7 +138,7 @@ try{
  await page.goto("http://127.0.0.1:3000/theater-log");
  await page.getByRole("button",{name:"観劇記録",exact:true}).click();
  await page.locator("summary").filter({hasText:"行動記録・予定から取り込む"}).click();
- for(const box of await page.locator('input[name="source"]').all())await box.check();
+ for(const box of await page.locator('input[type="checkbox"][name="source"]').all())await box.check();
  await page.route("**/api/theater-log/import",async route=>{await new Promise(r=>setTimeout(r,150));await route.continue()});
  const requests=[];page.on("request",r=>{if(r.method()==="POST"&&r.url().endsWith("/api/theater-log/import"))requests.push(r)});
  await page.getByRole("button",{name:"選択した候補を一括登録",exact:true}).click();
