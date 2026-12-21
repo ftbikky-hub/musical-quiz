@@ -55,9 +55,10 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    if not bands or p["radius"]-statistics.median(q["radius"] for q in bands[-1])>3:bands.append([])
    bands[-1].append(p)
   print("MAIHAMA_ROW_BANDS "+json.dumps([[round(min(p["radius"] for p in b),2),round(max(p["radius"] for p in b),2),len(b)] for b in bands]),flush=True)
-  if len(bands)!=23:raise RuntimeError(f"Expected printed rows 2–24, found {len(bands)}")
+  if len(bands)!=24:raise RuntimeError(f"Expected 24 source bands including the removed first row, found {len(bands)}")
   seats=[]
-  for row,band in zip(range(2,25),bands):
+  for row,band in zip(range(1,25),bands):
+   if row==1:continue  # Hidden base-PDF row 1 is absent from the official visible chart.
    if max(p["radius"] for p in band)-min(p["radius"] for p in band)>3:raise RuntimeError(f"Non-concentric printed row {row}")
    for p in band:seats.append({"floor":"1","row":str(row),"number":p["number"],"block":"","points":[[round(x,3),round(y,3)] for x,y in p["points"]]})
   if len({(s["row"],s["number"]) for s in seats})!=len(seats):raise RuntimeError("Duplicate printed seat identities")
