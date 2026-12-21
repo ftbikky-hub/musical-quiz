@@ -60,7 +60,11 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   for row,band in zip(range(1,25),bands):
    if row==1:continue  # Hidden base-PDF row 1 is absent from the official visible chart.
    if max(p["radius"] for p in band)-min(p["radius"] for p in band)>3:raise RuntimeError(f"Non-concentric printed row {row}")
-   for p in band:seats.append({"floor":"1","row":str(row),"number":p["number"],"block":"","points":[[round(x,3),round(y,3)] for x,y in p["points"]]})
+   for p in band:
+    # On the rendered official figure only B/C/D exist in front rows 2–9.
+    # Other base-PDF numerals and wheelchair bay labels are covered/removed.
+    if row<=9 and not 21<=int(p["number"])<=75:continue
+    seats.append({"floor":"1","row":str(row),"number":p["number"],"block":"","points":[[round(x,3),round(y,3)] for x,y in p["points"]]})
   if len({(s["row"],s["number"]) for s in seats})!=len(seats):raise RuntimeError("Duplicate printed seat identities")
   first=sorted(int(s["number"]) for s in seats if s["row"]=="2" and 39<=int(s["number"])<=57)
   if first!=list(range(39,48)):raise RuntimeError(f"Printed C-block row 2 calibration mismatch: {first}")
@@ -70,6 +74,16 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   for s in seats:
    x=sum(p[0] for p in s["points"])/4;y=sum(p[1] for p in s["points"])/4
    values=[gray(x+(px-x)*a,y+(py-y)*a) for px,py in s["points"] for a in (.15,.35,.55)]
-   (masked if sum(v>80 for v in values)<3 else visible).append(s)
-  print("MAIHAMA_EXTRACTED_SEATS "+json.dumps({"source":source,"viewBox":list(page.rect),"seats":visible,"unavailableSeats":masked},ensure_ascii=False),flush=True)
+   (masked if sum(v>180 for v in values)<3 else visible).append(s)
+  review=json.loads(Path("docs/seat-review/maihama-15730073.json").read_text())
+  if source["sha256"]!=review["sourceSha256"]:raise RuntimeError("Official source changed; visual transcription must be reviewed again")
+  wanted={(row,str(n)) for row,ranges in review["normalRanges"].items() for start,end in ranges for n in range(start,end+1)}
+  indexed={(s["row"],s["number"]):s for s in seats}
+  missing=sorted(wanted-set(indexed))
+  if missing:raise RuntimeError("Transcribed normal cells missing from PDF: "+str(missing))
+  raster_false_negatives=[{"row":s["row"],"number":s["number"]} for s in masked if (s["row"],s["number"]) in wanted]
+  visible=[s for s in seats if (s["row"],s["number"]) in wanted]
+  masked=[s for s in seats if (s["row"],s["number"]) not in wanted]
+  print("MAIHAMA_TRANSCRIPTION_CHECK "+json.dumps({"visible":len(visible),"unavailableCandidates":len(masked),"rasterFalseNegatives":raster_false_negatives,"missing":missing}),flush=True)
+  print("MAIHAMA_REVIEW_CANDIDATE "+json.dumps({"source":source,"viewBox":list(page.rect),"seats":visible,"unavailableSeats":masked},ensure_ascii=False),flush=True)
  except Exception as exc:print("MAIHAMA_RESEARCH_UNRESOLVED "+json.dumps({"reason":str(exc)}),flush=True)

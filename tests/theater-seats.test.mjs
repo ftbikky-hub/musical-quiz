@@ -50,3 +50,19 @@ test("Jiyu official charts retain the missing side row 14 and actual balcony end
  assert.ok(!has("1","16","1"),"wheelchair spaces remain separate from normal chairs");
  }
 });
+test("Maihama uses printed normal ranges and keeps wheelchair bays and covered base rows separate",()=>{
+ const l=layouts.find(l=>l.id==="maihama-mermaid-15730073");
+ const has=(row,number)=>l.seats.some(s=>s.floor==="1"&&s.row===String(row)&&s.number===String(number));
+ assert.equal(l.seats.length,1327);assert.equal(l.unavailableSeats.length,500);
+ assert.ok(has(2,22));assert.ok(has(2,47));assert.ok(!has(1,39));
+ assert.ok(!has(9,1));assert.ok(!has(9,2));assert.ok(!has(9,28));assert.ok(has(9,32));
+ assert.ok(has(14,61));assert.ok(!has(15,61));assert.ok(!has(17,69));assert.ok(has(17,70));
+ assert.ok(has(18,64));assert.ok(has(19,64));assert.ok(has(21,84),"price legends must not remove physical seats");
+ assert.ok(!has(24,13));assert.ok(has(24,21));assert.ok(has(24,120));
+ assert.equal(l.seats.find(s=>s.row==="2"&&s.number==="39").block,"C");
+ assert.equal(l.seats.find(s=>s.row==="24"&&s.number==="61").block,"I");
+ assert.ok(l.backgroundUrl);assert.ok(matchesPerformance(l,"リトルマーメイド","舞浜アンフィシアター"));
+ assert.ok(!matchesPerformance(l,"美女と野獣","舞浜アンフィシアター"));
+ const keys=new Set(l.seats.map(s=>seatKey(s.floor,s.row,s.number)));
+ assert.ok(l.unavailableSeats.every(s=>!keys.has(seatKey(s.floor,s.row,s.number))));
+});
