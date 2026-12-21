@@ -51,6 +51,13 @@ try{
  await page.getByRole("button",{name:"座席マップ",exact:true}).click();
  await page.getByRole("button",{name:"1階3列14番・1回",exact:true}).click();
  await page.getByRole("link",{name:today+"　アナと雪の女王",exact:true}).waitFor();
+ const official=JSON.parse(await readFile("lib/theater-seats/official-layouts.json","utf8")),blocked=official.find(l=>l.id==="spring-frozen-40230084").unavailableSeats[0];
+ await page.getByLabel("座席番号を検索",{exact:true}).fill(blocked.floor+"階"+blocked.row+"列"+blocked.number+"番");
+ await page.getByRole("button",{name:"座席を検索",exact:true}).click();
+ await page.getByText("この席は公式図で非販売席です",{exact:true}).waitFor();
+ await page.getByLabel("座席番号を検索",{exact:true}).fill("1階3列999番");
+ await page.getByRole("button",{name:"座席を検索",exact:true}).click();
+ await page.getByText("この版に一致する座席がありません",{exact:true}).waitFor();
  await page.getByRole("button",{name:"座席図を拡大",exact:true}).click();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,"map scroll stays inside the viewport");
  await page.screenshot({path:"artifacts/resume/iphone-seat-map.png",fullPage:true});
