@@ -41,3 +41,12 @@ test("Osaka keeps printed letter rows, actual aisles and non-selling seats disti
  assert.ok(!has("1","U","1"),"wheelchair spaces are not normal chairs");
  for(const seat of l.unavailableSeats)assert.ok(!has(seat.floor,seat.row,seat.number));
 });
+test("Jiyu official charts retain the missing side row 14 and actual balcony endings",()=>{
+ for(const id of ["jiyu-40080085","jiyu-40080016"]){
+ const l=layouts.find(l=>l.id===id),has=(f,r,n)=>l.seats.some(s=>seatKey(s.floor,s.row,s.number)===seatKey(f,r,n));
+ assert.equal(l.seats.length,512);assert.ok(has("1","14","9"));assert.ok(!has("1","14","2"));assert.ok(!has("1","14","20"));
+ assert.ok(has("1","15","2"));assert.ok(has("2","3","1"));assert.ok(has("2","3","27"));
+ assert.ok(has("2","1","18"));assert.ok(!has("2","1","19"));assert.ok(has("1","5","19"));
+ assert.ok(!has("1","16","1"),"wheelchair spaces remain separate from normal chairs");
+ }
+});
