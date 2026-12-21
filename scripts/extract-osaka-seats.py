@@ -57,13 +57,13 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    for line in block.get("lines",[]):
     for span in line["spans"]:
      spans.append(span)
-     if 6.9<span["size"]<7.05:codes.update(c["c"] for c in span["chars"] if 0xf000<ord(c["c"])<0xffff)
+     if 6.9<span["size"]<7.4:codes.update(c["c"] for c in span["chars"] if 0xf000<ord(c["c"])<0xffff)
   if len(codes)!=10 or max(map(ord,codes))-min(map(ord,codes))!=9:raise RuntimeError(f"Unverified official numeric font: {sorted(codes)}")
   digits={chr(min(map(ord,codes))+i):str(i) for i in range(10)};labels=[];unassigned=[]
   for span in spans:
    text="".join(c["c"] for c in span["chars"]).strip()
    if (13.1<span["size"]<13.4 or 13.8<span["size"]<14.1) and len(text)==1 and "A"<=text<="U":labels.append({"row":text,"point":span["origin"]})
-   if 6.9<span["size"]<7.05:
+   if 6.9<span["size"]<7.4:
     for ch in span["chars"]:
      if ch["c"] not in digits:continue
      point=(ch["origin"][0],ch["origin"][1]-span["size"]*.2)

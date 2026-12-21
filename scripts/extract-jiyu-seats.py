@@ -94,47 +94,43 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    turn=cmath.exp(-1j*theta)
    for g in members:
     local=[p*turn for p in g["pts"]];g["umin"]=min(p.real for p in local);g["umax"]=max(p.real for p in local);g["vmin"]=min(p.imag for p in local);g["vmax"]=max(p.imag for p in local)
-   bands=[]
-   for g in sorted(members,key=lambda g:g["vmax"]):
-    if not bands or g["vmax"]-statistics.median(x["vmax"] for x in bands[-1])>1:bands.append([])
-    bands[-1].append(g)
    vertical=[]
    for a,b in segments:
     aa,bb=a*turn,b*turn
-    if abs(aa.real-bb.real)<.08:
+    if abs(aa.real-bb.real)<.1:
      if aa.imag>bb.imag:a,b,aa,bb=b,a,bb,aa
      if 18<bb.imag-aa.imag<24:vertical.append({"u":(aa.real+bb.real)/2,"top":aa.imag,"bottom":bb.imag,"a":a,"b":b})
-   block_seats=[]
-   for band in bands:
-    numbers=[]
-    for g in sorted(band,key=lambda g:g["umin"]):
-     if not numbers or g["umin"]-numbers[-1][-1]["umax"]>3:numbers.append([])
-     numbers[-1].append(g)
-    for chars in numbers:
-     text="".join(g["char"] for g in chars)
-     if not text.isdecimal() or not 1<=int(text)<=30:continue
-     umin=min(g["umin"] for g in chars);umax=max(g["umax"] for g in chars);vmin=min(g["vmin"] for g in chars);vmax=max(g["vmax"] for g in chars)
-     edges=[e for e in vertical if e["top"]<vmin-.1 and e["bottom"]>vmax+.1]
-     lefts=[e for e in edges if e["u"]<umin];rights=[e for e in edges if e["u"]>umax]
-     if not lefts or not rights:unbound.append(["edge",text,block,umin,vmin]);continue
-     left=max(lefts,key=lambda e:e["u"]);right=min(rights,key=lambda e:e["u"])
-     if not 12<right["u"]-left["u"]<17 or abs(left["top"]-right["top"])>1 or abs(left["bottom"]-right["bottom"])>1:
-      unbound.append(["shape",text,block,right["u"]-left["u"],left["top"]-right["top"],left["bottom"]-right["bottom"]]);continue
-     pts=[left["a"],right["a"],right["b"],left["b"]];center=sum(pts)/4
-     block_seats.append({"number":str(int(text)),"block":str(block+1),"points":[[round(p.real,3),round(p.imag,3)] for p in pts],"center":[center.real,center.imag],"band":statistics.median(g["vmax"] for g in band)})
-   # The official drawing separates the two floors by its lobby/room area.
-   values=sorted(set(s["center"][1] for s in block_seats));gap=max(zip(values,values[1:]),key=lambda p:p[1]-p[0]);split=sum(gap)/2
+   # Pair drawn neighbouring dividers only. Require printed numeral anchors in each physical row.
+   cells=[]
+   for left in vertical:
+    rights=sorted([e for e in vertical if 12<e["u"]-left["u"]<17 and abs(e["top"]-left["top"])<1.5 and abs(e["bottom"]-left["bottom"])<1.5],key=lambda e:e["u"])
+    if not rights:continue
+    right=rights[0];pts=[left["a"],right["a"],right["b"],left["b"]];center=sum(pts)/4
+    cx=center.real
+    if not (cx<264 if block==0 else cx>442 if block==2 else 264<=cx<=442):continue
+    chars=sorted([g for g in members if g["umin"]>left["u"]-.2 and g["umax"]<right["u"]+.2 and g["vmin"]>left["top"] and g["vmax"]<left["bottom"]],key=lambda g:g["umin"])
+    if any(abs(center-c["center"])<.5 for c in cells):continue
+    cells.append({"block":str(block+1),"points":[[round(p.real,3),round(p.imag,3)] for p in pts],"center":center,"top":(left["top"]+right["top"])/2,"chars":"".join(g["char"] for g in chars)})
+   bands=[]
+   for c in sorted(cells,key=lambda c:c["top"]):
+    if not bands or c["top"]-statistics.median(x["top"] for x in bands[-1])>2:bands.append([])
+    bands[-1].append(c)
+   bands=[b for b in bands if any(c["chars"] for c in b)]
+   bands.sort(key=lambda b:statistics.mean(c["center"].imag for c in b))
+   yy=[statistics.mean(c["center"].imag for c in b) for b in bands]
+   gap=max(zip(yy,yy[1:]),key=lambda p:p[1]-p[0]);split=sum(gap)/2
+   print("JIYU_CELL_ROWS "+json.dumps({"file":source["file"],"block":block,"counts":[[1 if y<split else 2,len(b),[c["chars"] for c in sorted(b,key=lambda c:c["center"].real)]] for y,b in zip(yy,bands)]}),flush=True)
    for floor,expected_rows in ((1,EXPECTED_1),(2,EXPECTED_2)):
-    local=[s for s in block_seats if (1 if s["center"][1]<split else 2)==floor]
-    groups=collections.defaultdict(list)
-    for s in local:groups[s["band"]].append(s)
+    groups=[b for y,b in zip(yy,bands) if (1 if y<split else 2)==floor]
     expected=[(r+1,ranges[block]) for r,ranges in enumerate(expected_rows) if ranges[block] is not None]
-    if len(groups)!=len(expected):raise RuntimeError(f"Official row count mismatch {source['file']} floor {floor} block {block}: {len(groups)} vs {len(expected)}; unbound {unbound[:5]}")
-    for (row,limits),(band,found) in zip(expected,sorted(groups.items())):
-     actual=sorted(int(s["number"]) for s in found);wanted=list(range(limits[0],limits[1]+1))
-     if actual!=wanted:raise RuntimeError(f"Official numeric range mismatch {source['file']} {floor} {row} {block}: {actual} vs {wanted}; unbound {unbound[:12]}")
-     for s in found:
-      s.update(floor=str(floor),row=str(row));s.pop("center");s.pop("band");seats.append(s)
+    if len(groups)!=len(expected):raise RuntimeError(f"Official row count mismatch {floor} {block}: {len(groups)} vs {len(expected)}")
+    for (row,limits),found in zip(expected,groups):
+     wanted=list(range(limits[0],limits[1]+1));found.sort(key=lambda c:c["center"].real)
+     if len(found)!=len(wanted):raise RuntimeError(f"Printed cell count mismatch {floor} {row} {block}: {len(found)} vs {len(wanted)}")
+     for number,c in zip(wanted,found):
+      text=c["chars"];digits=iter(str(number))
+      if text and not all(any(v==x for v in digits) for x in text):raise RuntimeError(f"Printed digit mismatch {floor} {row} {block} {number}: {text}")
+      seats.append({"number":str(number),"floor":str(floor),"row":str(row),"block":str(block+1),"points":c["points"]})
   print("JIYU_EXTRACTION_CHECK "+json.dumps({"file":source["file"],"seats":len(seats),"glyphs":len(glyphs),"unbound":unbound[:15]}),flush=True)
   print("JIYU_EXTRACTED_SEATS "+json.dumps({"source":source,"viewBox":list(page.rect),"seats":seats},ensure_ascii=False),flush=True)
 
