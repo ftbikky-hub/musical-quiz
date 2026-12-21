@@ -143,7 +143,7 @@ try{
  const requests=[];page.on("request",r=>{if(r.method()==="POST"&&r.url().endsWith("/api/theater-log/import"))requests.push(r)});
  await page.getByRole("button",{name:"選択した候補を一括登録",exact:true}).click();
  await page.locator('form[aria-busy="true"]').evaluate(form=>form.requestSubmit());
- await page.getByText(/成功 1.*失敗 1.*重複.*2/).waitFor();
+ await page.getByText(/成功 1.*失敗 1.*重複.*2/).waitFor().catch(async e=>{console.log("IMPORT_RESULT",await page.locator("form[aria-busy]").innerText());throw e});
  assert.equal(requests.length,2,"four candidates are sent in bounded chunks");
  assert.equal(rows.length,5,"one source imported, duplicate performance reused");
  await page.getByRole("button",{name:"選択した候補を一括登録",exact:true}).click();
@@ -194,6 +194,8 @@ try{
  await page.reload();await page.getByRole("button",{name:"1階3列14番・登録済み（私）",exact:true}).waitFor();
  await page.getByRole("button",{name:"1階3列15番・登録済み（パートナー）",exact:true}).waitFor();
  assert.equal(rows[0].paid_amount,10000,"seat saving preserves payment");
+ await page.screenshot({path:"artifacts/resume/iphone-planned-seats.png",fullPage:true});
+ console.log("PLANNED_SEATS_PREVIEW "+(await readFile("artifacts/resume/iphone-planned-seats.png")).toString("base64"));
  const stranger=await browser.newContext();
  const p=await stranger.newPage();await p.goto("http://127.0.0.1:3000/theater-log/"+log);
  assert.ok(p.url().includes("/login"),"unauthenticated log must redirect");
@@ -202,6 +204,7 @@ try{
  await p.goto("http://127.0.0.1:3000/theater-log/"+log);assert.ok(p.url().includes("/login"),"forged selection must not grant access");
  await p.goto("http://127.0.0.1:3000/theater-seats");await p.getByRole("heading",{name:"劇場座席表",exact:true}).waitFor();
  assert.ok(!p.url().includes("login"),"official directory is public");
+ await p.setViewportSize({width:390,height:844});
  await p.getByLabel("地域",{exact:true}).selectOption("関東");
  await p.getByLabel("劇場・作品を検索",{exact:true}).fill("アナと雪");
  await p.getByLabel("作品・座席図の版",{exact:true}).selectOption("40230084.pdf");

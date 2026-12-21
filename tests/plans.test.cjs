@@ -109,3 +109,10 @@ test('API denies missing login and cross-user access, ignores supplied owners, a
   const unauth=load('app/api/plans/route.ts',{'@/lib/plans':model,'@/lib/personal-plan-store':noLogin.store});
   assert.equal((await unauth.GET()).status,401);
 });
+
+test('same-origin writes use the browser host when Next has an internal localhost URL',()=>{
+ const {store}=storeHarness();
+ assert.doesNotThrow(()=>store.checkPlanOrigin(new Request('http://localhost:3000/api/plans',{headers:{origin:'http://127.0.0.1:3000',host:'127.0.0.1:3000'}})));
+ assert.throws(()=>store.checkPlanOrigin(new Request('http://localhost:3000/api/plans',{headers:{origin:'https://evil.invalid',host:'127.0.0.1:3000'}})),/この画面/);
+ assert.throws(()=>store.checkPlanOrigin(new Request('http://localhost:3000/api/plans',{headers:{host:'127.0.0.1:3000'}})),/この画面/);
+});
