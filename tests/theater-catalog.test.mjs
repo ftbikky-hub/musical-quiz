@@ -12,6 +12,9 @@ async function catalogDb(oldDefaults){
  create table shiki_theaters(id uuid primary key default gen_random_uuid(),name text,region text);
  create table theaters(id uuid primary key default gen_random_uuid(),name text,region text);
  create table cast_performances(work_id uuid,theater_id uuid);
+ create table archive_works(id bigint primary key,name text);
+ create table archive_venues(id bigint primary key,name text,venue_type text);
+ create table archive_runs(work_id bigint,venue_id bigint);
  insert into shiki_works(title) values('アナと雪の女王');
  insert into works(title) values('アナと雪の女王');
  insert into shiki_theaters(name,region) values('JR東日本四季劇場［春］','東京');
@@ -33,7 +36,7 @@ for(const old of [false,true])test("canonical IDs deduplicate all routes, retain
  const imported=await save(db,a,doc({source_activity_id:aid,source_plan_id:pid}));assert.equal(imported.id,first.id);assert.equal(imported.disposition,"skipped");
  const again=await save(db,a,doc({source_activity_id:aid}));assert.equal(again.id,first.id);assert.equal(again.disposition,"skipped");
  assert.equal((await db.query("select count(*)::int n from theater_log_sources")).rows[0].n,2);
- const shared=await save(db,a,doc({attendees:[{kind:"partner",status:"attended",seat_number:"15"}]}));assert.equal(shared.id,first.id);assert.equal(shared.disposition,"merged");
+ const shared=await save(db,a,doc({attendees:[self,{kind:"partner",status:"attended",seat_number:"15"}]}));assert.equal(shared.id,first.id);assert.equal(shared.disposition,"merged");
  assert.equal((await db.query("select count(*)::int n from theater_log_attendees where active")).rows[0].n,2);
  assert.equal((await db.query("select paid_amount from theater_log_attendees a join theater_journal_people p on p.id=a.person_id where p.kind='self'")).rows[0].paid_amount,10000);
  assert.equal((await db.query("select actor_name from theater_log_casts")).rows[0].actor_name,"本人確認");

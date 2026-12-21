@@ -12,13 +12,13 @@ export function CatalogFields({work,theater,onWork,onTheater,workId,theaterId}:{
   const pairs=new Set(data.pairs.filter(p=>p.work_id===w?.id).map(p=>p.theater_id));
   const found=data.entries.filter(e=>e.kind===kind&&catalogMatches(e,value)).sort((a,b)=>(kind==="theater"?Number(pairs.has(b.id))-Number(pairs.has(a.id)):0)||a.name.localeCompare(b.name,"ja")).slice(0,12);
   const label=kind==="work"?"作品名":"劇場名";
-  return <div className="catalog-field"><label>{label}<input type="search" aria-label={label} role="combobox" aria-expanded={open===kind} aria-controls={"catalog-"+kind} autoComplete="off" value={value} required={kind==="work"} onFocus={()=>setOpen(kind)} onChange={e=>{setOpen(kind);if(kind==="work"){onWork(e.target.value);setWork("");setNewWork(false)}else{onTheater(e.target.value);setTheater("");setNewTheater(false)}}/></label>
+  return <div className="catalog-field"><label>{label}<input type="search" aria-label={label} role="combobox" aria-expanded={open===kind} aria-controls={"catalog-"+kind} autoComplete="off" value={value} required={kind==="work"} onFocus={()=>setOpen(kind)} onChange={e=>{setOpen(kind);if(kind==="work"){onWork(e.target.value);setWork("");setNewWork(false)}else{onTheater(e.target.value);setTheater("");setNewTheater(false)}}}/></label>
   <input type="hidden" name={kind==="work"?"work_title":"theater"} value={chosen?.name||value}/>
   <input type="hidden" name={kind==="work"?"catalog_work_id":"catalog_theater_id"} value={chosen?.id||""}/>
   <input type="hidden" name={kind==="work"?"allow_new_work":"allow_new_theater"} value={create&&!chosen?"yes":"no"}/>
   {chosen&&<p className="catalog-selected">✓ 選択済み：{chosen.name}</p>}
   {open===kind&&<div id={"catalog-"+kind} role="listbox" aria-label={label+"の検索候補"}>{found.map(entry=><button type="button" role="option" aria-selected={chosen?.id===entry.id} key={entry.id} onClick={()=>choose(entry)}>{entry.name}{kind==="theater"&&pairs.has(entry.id)&&<small> 上演実績あり</small>}</button>)}
-   {loaded&&!chosen&&value.trim()&&<button type="button" disabled={create} onClick={()=>{if(kind==="work")setNewWork(true);else setNewTheater(true);setOpen(null)}}>候補にない{kind==="work"?"作品":"劇場"}「{value}」を新規追加</button>}
+   {loaded&&!chosen&&!found.length&&value.trim()&&<button type="button" disabled={create} onClick={()=>{if(kind==="work")setNewWork(true);else setNewTheater(true);setOpen(null)}}>候補にない{kind==="work"?"作品":"劇場"}「{value}」を新規追加</button>}
   </div>}
   {create&&!chosen&&<p className="catalog-selected">新規追加：{value}</p>}
   </div>;
