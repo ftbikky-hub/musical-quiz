@@ -71,7 +71,14 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   seats=[];unbound=[];bands_by_block={}
   segments=[]
   for d in drawings:
+   raw=[]
    for item in d["items"]:
+    if item[0]=="re":
+     r=item[1];p=[r.tl,r.tr,r.br,r.bl];raw.extend(("l",p[i],p[(i+1)%4]) for i in range(4))
+    elif item[0]=="qu":
+     q=item[1];p=[q.ul,q.ur,q.lr,q.ll];raw.extend(("l",p[i],p[(i+1)%4]) for i in range(4))
+    else:raw.append(item)
+   for item in raw:
     if item[0]=="l":
      a,b=complex(item[1].x,item[1].y),complex(item[2].x,item[2].y)
      if 18<abs(b-a)<24:segments.append((a,b))
@@ -111,7 +118,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
      lefts=[e for e in edges if e["u"]<umin];rights=[e for e in edges if e["u"]>umax]
      if not lefts or not rights:unbound.append(["edge",text,block,umin,vmin]);continue
      left=max(lefts,key=lambda e:e["u"]);right=min(rights,key=lambda e:e["u"])
-     if not 12<right["u"]-left["u"]<17 or abs(left["top"]-right["top"])>.2 or abs(left["bottom"]-right["bottom"])>.2:
+     if not 12<right["u"]-left["u"]<17 or abs(left["top"]-right["top"])>1 or abs(left["bottom"]-right["bottom"])>1:
       unbound.append(["shape",text,block,right["u"]-left["u"],left["top"]-right["top"],left["bottom"]-right["bottom"]]);continue
      pts=[left["a"],right["a"],right["b"],left["b"]];center=sum(pts)/4
      block_seats.append({"number":str(int(text)),"block":str(block+1),"points":[[round(p.real,3),round(p.imag,3)] for p in pts],"center":[center.real,center.imag],"band":statistics.median(g["vmax"] for g in band)})

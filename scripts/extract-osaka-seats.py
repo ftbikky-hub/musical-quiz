@@ -11,7 +11,14 @@ def inside(point,poly):
 def geometry(d):
  path=[];flat=[];lines=[];last=None
  def fmt(p):return f"{p[0]:.3f},{p[1]:.3f}"
+ items=[]
  for item in d["items"]:
+  if item[0]=="re":
+   r=item[1];p=[r.tl,r.tr,r.br,r.bl];items.extend(("l",p[i],p[(i+1)%4]) for i in range(4))
+  elif item[0]=="qu":
+   q=item[1];p=[q.ul,q.ur,q.lr,q.ll];items.extend(("l",p[i],p[(i+1)%4]) for i in range(4))
+  else:items.append(item)
+ for item in items:
   kind=item[0]
   if kind not in ("l","c"):return None
   a=tuple(item[1])
@@ -38,7 +45,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
  try:
   doc=fitz.open("seat-research/"+source["file"]);page=doc[0];candidates=[]
   for d in page.get_drawings():
-   if len(d["items"])!=5 or not (6<d["rect"].width<14 and 7<d["rect"].height<15):continue
+   if len(d["items"]) not in (1,4,5) or not (6<d["rect"].width<14 and 7<d["rect"].height<15):continue
    g=geometry(d)
    if not g or not 55<g["area"]<160:continue
    old=next((p for p in candidates if math.dist(p["center"],g["center"])<.2),None)
