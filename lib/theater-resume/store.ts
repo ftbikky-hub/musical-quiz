@@ -82,3 +82,10 @@ export async function enrichResumeCast(row:ResumeRow,session?:Awaited<ReturnType
  }
  return resolved;
 }
+
+export async function journalPartnerName(){
+ const {db,userId}=await resumeStore();
+ const r=await db.from("theater_journal_people").select("display_name").eq("owner_id",userId).eq("kind","partner").maybeSingle();
+ if(r.error)throw new Error("観劇者の表示名を取得できません");
+ return r.data?.display_name||"パートナー";
+}

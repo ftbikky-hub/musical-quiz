@@ -7,7 +7,7 @@ import {duplicateCandidate,attendeesOf,type migrationCandidates} from "@/lib/the
 import type {ResumeRow} from "@/lib/theater-resume/store";
 import {ResumeForm} from "./ResumeForm";
 type Candidate=ReturnType<typeof migrationCandidates>[number];
-export function OcrReader({rows,candidates,initialLog,works,roles}:{rows:ResumeRow[];candidates:Candidate[];initialLog?:string;works:string[];roles:string[]}){
+export function OcrReader({rows,candidates,initialLog,works,roles,partnerName}:{partnerName?:string;rows:ResumeRow[];candidates:Candidate[];initialLog?:string;works:string[];roles:string[]}){
  const [mode,setMode]=useState("ticket"),[raw,setRaw]=useState(""),[busy,setBusy]=useState(false),[progress,setProgress]=useState(""),[error,setError]=useState(""),[preview,setPreview]=useState(""),[target,setTarget]=useState(initialLog||""),[reading,setReading]=useState<ReturnType<typeof readTicket>|null>(null),[cast,setCast]=useState<CastReading[]>([]),[selected,setSelected]=useState<number[]>([]),[draft,setDraft]=useState<ResumeRow|null>(null),[price,setPrice]=useState(false),[person,setPerson]=useState<"self"|"partner">("self");
  const worker=useRef<Worker|null>(null),serial=useRef(0);
  useEffect(()=>()=>{serial.current++;void worker.current?.terminate()},[]);
@@ -65,6 +65,6 @@ export function OcrReader({rows,candidates,initialLog,works,roles}:{rows:ResumeR
  {mode==="ticket"&&<><label>チケットの観劇者<select aria-label="チケットの観劇者" value={person} onChange={e=>setPerson(e.target.value as "self"|"partner")}><option value="self">私</option><option value="partner">パートナー</option></select></label>{reading?.issues.map(t=><p key={t}>{t}</p>)}{reading?.faceAmount!=null&&<label className="block"><input type="checkbox" checked={price} onChange={e=>setPrice(e.target.checked)}/>券面の {reading.faceAmount.toLocaleString("ja-JP")}円を、未入力の実支払額として使う（支払額を確認済み）</label>}</>}
  {cast.map((c,i)=><label className="block py-2" key={i}><input type="checkbox" disabled={c.pending} checked={selected.includes(i)} onChange={e=>setSelected(e.target.checked?[...selected,i]:selected.filter(n=>n!==i))}/>{c.role_name} ／ {c.actor_name} {c.note} {c.pending&&"（未確定）"}</label>)}
  <button className="block bg-slate-900 text-white p-3 mt-4" onClick={review}>登録内容を確認・修正</button></section>}
- {draft&&<section className="mt-6"><h2 className="font-serif text-xl">保存前の確認</h2><ResumeForm key={JSON.stringify(draft)} initial={draft}/></section>}
+ {draft&&<section className="mt-6"><h2 className="font-serif text-xl">保存前の確認</h2><ResumeForm key={JSON.stringify(draft)} initial={draft} partnerName={partnerName}/></section>}
  </>;
 }

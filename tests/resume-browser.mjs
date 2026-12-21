@@ -16,6 +16,7 @@ const api=http.createServer(async(req,res)=>{
  }
  let result=[];
  if(url.pathname==="/rest/v1/rpc/journal_member_for_auth")result=body.p_auth_user_id===authUser?user:body.p_auth_user_id;
+ if(url.pathname==="/rest/v1/theater_journal_people"){res.setHeader("Content-Type","application/json");return res.end(JSON.stringify({display_name:"パートナー"}))}
  if(url.pathname==="/rest/v1/profiles")result=[{id:user,display_name:"確認用",avatar_url:null}];
  if(url.pathname==="/rest/v1/theater_logs")result=rows.filter(r=>url.searchParams.get("user_id")==="eq."+r.user_id);
  if(url.pathname==="/rest/v1/theater_log_attendees")result=rows.flatMap(r=>(r.attendees||[]).map(p=>({...p,log_id:r.id,owner_id:user,person:{kind:p.kind,display_name:p.kind==="self"?"私":"パートナー"}})));

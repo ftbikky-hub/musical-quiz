@@ -5,7 +5,7 @@ import {categories,type ResumeRecord} from "@/lib/theater-resume/model";
 import {AttendeeFields} from "./AttendeeFields";
 import {PhotoUploader,type PhotoFormItem} from "./PhotoUploader";
 import type {ResumeRow} from "@/lib/theater-resume/store";
-export function ResumeForm({initial}:{initial?:ResumeRow}){
+export function ResumeForm({initial,partnerName}:{initial?:ResumeRow;partnerName?:string}){
  const [work,setWork]=useState(initial?.work_title||"");
  const [theater,setTheater]=useState(initial?.theater||"");
  const [id]=useState(()=>initial?.id||crypto.randomUUID());
@@ -31,7 +31,7 @@ export function ResumeForm({initial}:{initial?:ResumeRow}){
    <label>公演種別<select aria-label="公演種別" name="event_kind" defaultValue={initial?.event_kind||"musical"}><option value="musical">ミュージカル</option><option value="concert">コンサート</option><option value="play">舞台</option><option value="other">その他</option></select></label>
   </div>
   <label>公演の記念日<select name="occasion" aria-label="公演の記念日" defaultValue={initial?.occasion||""}><option value="">指定なし</option><option value="opening">初日（本人確認）</option><option value="closing">千秋楽（本人確認）</option><option value="both">初日・千秋楽（本人確認）</option></select></label>
-  <AttendeeFields initial={initial} work={work} theater={theater}/>
+  <AttendeeFields partnerName={partnerName} initial={initial} work={work} theater={theater}/>
   <fieldset><legend>自分で確認したキャスト</legend>
    <p>未確認の候補や週間予定は、この欄へ自動で確定登録しません。</p>
    {cast.map((c,i)=><div key={i} className="grid grid-cols-2 gap-2"><input name="role_name" aria-label="役名" placeholder="役名" value={c.role_name} onChange={e=>setCast(cast.map((r,n)=>n===i?{...r,role_name:e.target.value}:r))}/><input name="actor_name" aria-label="出演者名" placeholder="出演者" value={c.actor_name} onChange={e=>setCast(cast.map((r,n)=>n===i?{...r,actor_name:e.target.value}:r))}/></div>)}
