@@ -92,6 +92,25 @@ try{
  await page.locator('input[name="source"]').waitFor({state:"detached"});
  assert.equal(rows.length,5,"source imported once");
  assert.equal(await page.locator('input[name="source"]').count(),0,"linked source removed from migration candidates");
+ await page.goto("http://127.0.0.1:3000/theater-log/read?log="+log);
+ const data=await page.evaluate(async(day)=>{
+  await document.fonts.ready;const c=document.createElement("canvas");c.width=1600;c.height=850;const x=c.getContext("2d");x.fillStyle="white";x.fillRect(0,0,c.width,c.height);x.fillStyle="black";x.font='44px "Noto Sans CJK JP", sans-serif';
+  ["公演名：アナと雪の女王",day+" 13:30 開演","会場：JR東日本四季劇場［春］","座席：1階 3列 14番","席種：S1席","券面金額：12,500円"].forEach((t,i)=>x.fillText(t,80,110+i*105));
+  return c.toDataURL("image/png").split(",")[1];
+ },today);
+ let uploaded=false;page.on("request",req=>{if(req.method()==="POST"&&(/storage|upload/.test(req.url())||req.postData()?.includes("data:image/")))uploaded=true});
+ await page.getByLabel("画像を選ぶ",{exact:true}).setInputFiles({name:"ticket.png",mimeType:"image/png",buffer:Buffer.from(data,"base64")});
+ await page.getByText("読み取り完了",{exact:true}).waitFor({timeout:120000});
+ const recognized=await page.getByLabel("購入メール・チケット情報・読取テキスト",{exact:true}).inputValue();
+ assert.ok(recognized.includes("13:30"),"real local OCR reads the opening time");
+ await page.getByRole("button",{name:"登録内容を確認・修正",exact:true}).click();
+ await page.getByRole("heading",{name:"保存前の確認",exact:true}).waitFor();
+ assert.equal(await page.getByLabel("実際の支払金額（円）",{exact:true}).inputValue(),"10000","OCR must preserve actual paid amount");
+ assert.equal(uploaded,false,"OCR never uploads the reading image");
+ assert.equal(rows.length,5,"OCR review creates no new record");
+ await page.getByRole("button",{name:"履歴書に保存",exact:true}).click();
+ await page.getByRole("heading",{name:"アナと雪の女王",exact:true}).waitFor();
+ assert.equal(rows.length,5,"OCR edit reuses original performance");
  const stranger=await browser.newContext();
  const p=await stranger.newPage();await p.goto("http://127.0.0.1:3000/theater-log/"+log);
  assert.ok(p.url().includes("/login"),"unauthenticated log must redirect");
