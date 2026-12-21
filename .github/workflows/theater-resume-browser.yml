@@ -3,6 +3,11 @@ on:
   pull_request:
     paths:
       - 'app/theater-log/**'
+      - 'app/theater-seats/**'
+      - 'app/api/theater-log/**'
+      - 'components/plans/**'
+      - 'docs/theater-catalog.sql'
+      - 'tests/theater-catalog.test.mjs'
       - 'components/theater-log/**'
       - 'lib/theater-resume/**'
       - 'lib/theater-seats/**'

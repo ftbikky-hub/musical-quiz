@@ -20,6 +20,11 @@ on:
       - 'lib/theater-resume/**'
       - 'lib/theater-seats/**'
       - 'tests/theater-seats.test.mjs'
+      - 'app/theater-seats/**'
+      - 'app/api/theater-log/**'
+      - 'components/plans/**'
+      - 'docs/theater-catalog.sql'
+      - 'tests/theater-catalog.test.mjs'
       - 'components/theater-log/**'
       - 'components/account/SharedLogin.tsx'
       - 'docs/theater-resume-stage1.sql'
@@ -71,7 +76,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run test:supabase
       - run: npm run test:resume
-      - run: npx eslint lib/theater-resume/*.ts lib/theater-seats/*.ts components/theater-log/OfficialSeatMap.tsx lib/shared-auth-cookie.ts lib/journal-members.ts components/theater-log/Resume*.tsx components/theater-log/AttendeeFields.tsx components/theater-log/MemoryExport.tsx components/theater-log/OcrReader.tsx app/theater-log/read/page.tsx components/account/SharedLogin.tsx app/theater-log/resume-actions.ts app/auth/session/route.ts app/login/page.tsx app/logout/page.tsx
+      - run: npx eslint app/theater-seats/*.tsx app/theater-seats/*.ts components/theater-log/CatalogFields.tsx components/theater-log/BulkImport.tsx components/theater-log/SeatDirectory.tsx components/theater-log/TicketSeatPicker.tsx lib/theater-resume/*.ts lib/theater-seats/*.ts components/theater-log/OfficialSeatMap.tsx lib/shared-auth-cookie.ts lib/journal-members.ts components/theater-log/Resume*.tsx components/theater-log/AttendeeFields.tsx components/theater-log/MemoryExport.tsx components/theater-log/OcrReader.tsx app/theater-log/read/page.tsx components/account/SharedLogin.tsx app/theater-log/resume-actions.ts app/auth/session/route.ts app/login/page.tsx app/logout/page.tsx
       - name: Lint acquisition reliability code
         run: npx eslint lib/weekly-cast/verify.ts lib/weekly-cast/cron-auth.ts app/cast/weekly/scheduled/route.ts lib/weekly-cast/model.ts lib/weekly-cast/source.ts lib/weekly-cast/push.ts app/cast/weekly/push/route.ts app/cast/weekly/push/receipt/route.ts app/cast/weekly/alert-controls.tsx app/cast/weekly/view.tsx lib/weekly-cast/reliability.ts lib/weekly-cast/schedule.ts lib/weekly-cast/run.ts lib/weekly-cast/health.ts app/cast/weekly/health/route.ts app/cast/weekly/admin.tsx
       - name: Build with placeholder credentials
