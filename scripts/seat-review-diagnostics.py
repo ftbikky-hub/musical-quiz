@@ -22,3 +22,8 @@ for file in ("40080085.pdf","09210079.pdf","09770019.pdf","15730073.pdf"):
  if file=="40080085.pdf":
   pix=p.get_pixmap(matrix=fitz.Matrix(6,6),clip=fitz.Rect(120,350,275,480),alpha=False)
   print("JIYU_BOTTOM_CROP "+json.dumps({"jpeg":base64.b64encode(pix.tobytes("jpeg",jpg_quality=90)).decode()}),flush=True)
+
+ if file=="15730073.pdf":
+  for name,box in (("front",(250,130,600,300)),("left",(50,230,270,420)),("rear",(270,320,600,530))):
+   pix=p.get_pixmap(matrix=fitz.Matrix(5,5),clip=fitz.Rect(*box),alpha=False)
+   print("MAIHAMA_REVIEW_CROP "+json.dumps({"name":name,"jpeg":base64.b64encode(pix.tobytes("jpeg",jpg_quality=92)).decode()}),flush=True)
