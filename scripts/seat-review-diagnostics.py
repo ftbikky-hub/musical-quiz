@@ -18,3 +18,7 @@ for file in ("40080085.pdf","09210079.pdf","09770019.pdf","15730073.pdf"):
 
  if file=="09770019.pdf":
   print("NAGOYA_SPANS "+json.dumps([{"font":s["font"],"size":s["size"],"text":s["text"],"origin":s["origin"]} for b in p.get_text("dict")["blocks"] for l in b.get("lines",[]) for s in l["spans"] if 6.8<s["size"]<7.2][:80],ensure_ascii=False),flush=True)
+
+ if file=="40080085.pdf":
+  pix=p.get_pixmap(matrix=fitz.Matrix(6,6),clip=fitz.Rect(120,350,275,480),alpha=False)
+  print("JIYU_BOTTOM_CROP "+json.dumps({"jpeg":base64.b64encode(pix.tobytes("jpeg",jpg_quality=90)).decode()}),flush=True)

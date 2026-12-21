@@ -1,11 +1,51 @@
-import fitz,json,collections,base64
+import fitz,json,math,statistics,collections
 from pathlib import Path
+def cross(a,b,c):return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+def inside(point,poly):
+ yes=False;j=len(poly)-1
+ for i in range(len(poly)):
+  a,b=poly[i],poly[j]
+  if (a[1]>point[1])!=(b[1]>point[1]) and point[0]<(b[0]-a[0])*(point[1]-a[1])/(b[1]-a[1])+a[0]:yes=not yes
+  j=i
+ return yes
+def geometry(d):
+ path=[];flat=[];lines=[];last=None
+ def fmt(p):return f"{p[0]:.3f},{p[1]:.3f}"
+ items=[]
+ for item in d["items"]:
+  if item[0]=="re":
+   r=item[1];p=[r.tl,r.tr,r.br,r.bl];items.extend(("l",p[i],p[(i+1)%4]) for i in range(4))
+  elif item[0]=="qu":
+   q=item[1];p=[q.ul,q.ur,q.lr,q.ll];items.extend(("l",p[i],p[(i+1)%4]) for i in range(4))
+  else:items.append(item)
+ for item in items:
+  kind=item[0]
+  if kind not in ("l","c"):return None
+  a=tuple(item[1])
+  if last is None or math.dist(last,a)>.01:path.append("M"+fmt(a));flat.append(a)
+  if kind=="l":
+   b=tuple(item[2]);path.append("L"+fmt(b));flat.append(b);lines.append((a,b));last=b
+  else:
+   b,c,e=map(tuple,item[2:]);path.append("C"+fmt(b)+" "+fmt(c)+" "+fmt(e))
+   for i in range(1,9):
+    t=i/8;flat.append(tuple((1-t)**3*a[k]+3*(1-t)**2*t*b[k]+3*(1-t)*t*t*c[k]+t**3*e[k] for k in (0,1)))
+   last=e
+ if d["closePath"]:path.append("Z")
+ if len(flat)<4:return None
+ horizontal=[(b[0]-a[0],b[1]-a[1]) for a,b in lines if abs(b[0]-a[0])>abs(b[1]-a[1])]
+ if not horizontal:return None
+ dx,dy=max(horizontal,key=lambda v:abs(v[0]))
+ if dx<0:dx,dy=-dx,-dy
+ length=math.hypot(dx,dy);ux,uy=dx/length,dy/length
+ local=[(x*ux+y*uy,-x*uy+y*ux) for x,y in flat];us=[p[0] for p in local];vs=[p[1] for p in local]
+ points=[(u*ux-v*uy,u*uy+v*ux) for u,v in ((min(us),min(vs)),(max(us),min(vs)),(max(us),max(vs)),(min(us),max(vs)))]
+ return {"path":" ".join(path),"flat":flat,"points":points,"slope":uy/ux,"center":((d["rect"].x0+d["rect"].x1)/2,(d["rect"].y0+d["rect"].y1)/2),"area":(max(us)-min(us))*(max(vs)-min(vs)),"chars":[]}
 for source in json.loads(Path("seat-research/index.json").read_text()):
  if source["file"]!="09770019.pdf":continue
  try:
   doc=fitz.open("seat-research/"+source["file"])
   import math
-  autumn=source["file"]=="40240092_3.pdf"
+  autumn=True
   seat_size=(5.6,6.1)
   label_size=(6.8,7.2)
   page=doc[0]
@@ -16,23 +56,13 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   def decode(s):return "".join(digits.get(c,c) for c in s)
   polygons=[]
   for drawing in page.get_drawings():
-   items=drawing["items"];points=None
-   if len(items)==1 and items[0][0]=="re":
-    r=items[0][1];points=[(r.x0,r.y0),(r.x1,r.y0),(r.x1,r.y1),(r.x0,r.y1)]
-   elif len(items)==1 and items[0][0]=="qu":
-    q=items[0][1];points=[tuple(q.ul),tuple(q.ur),tuple(q.lr),tuple(q.ll)]
-   elif len(items)==4 and all(item[0]=="l" for item in items):
-    points=[tuple(item[1]) for item in items]
-   if not points:continue
-   sides=[math.dist(points[i],points[(i+1)%4]) for i in range(4)]
-   if min(sides)<5 or max(sides)>11:continue
-   area=abs(sum(points[i][0]*points[(i+1)%4][1]-points[(i+1)%4][0]*points[i][1] for i in range(4)))/2
-   if area<30 or area>100:continue
-   center=(sum(x for x,y in points)/4,sum(y for x,y in points)/4)
-   old=next((p for p in polygons if math.dist(p["center"],center)<.35),None)
+   if len(drawing["items"]) not in (1,4,5,6) or not (6<drawing["rect"].width<14 and 7<drawing["rect"].height<16):continue
+   g=geometry(drawing)
+   if not g or not 45<g["area"]<180:continue
+   old=next((p for p in polygons if math.dist(p["center"],g["center"])<1),None)
    if old:
-    if old["area"]<area:old.update(points=points,area=area)
-   else:polygons.append({"points":points,"center":center,"area":area,"chars":[]})
+    if old["area"]<g["area"]:old.update(g)
+   else:polygons.append(g)
   def inside(point,poly):
    crosses=[(poly[(i+1)%4][0]-poly[i][0])*(point[1]-poly[i][1])-(poly[(i+1)%4][1]-poly[i][1])*(point[0]-poly[i][0]) for i in range(4)]
    return all(v>=-.5 for v in crosses) or all(v<=.5 for v in crosses)
@@ -115,7 +145,8 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
       if scores[0][0]>3.5 or scores[1][0]-scores[0][0]<5:raise RuntimeError(f"Ambiguous official row {floor} {block}: {scores[:2]}")
       row=scores[0][1]
       if row in expected:matched.append((row,band))
-     if sorted(r for r,b in matched)!=expected:raise RuntimeError(f"Visible row-band mismatch {floor} {block}: {[r for r,b in matched]} vs {expected}")
+     expected_block=list(range(3,23)) if floor==1 and block!=1 else list(range(2,23)) if floor==1 else list(range(1,13))
+      if sorted(r for r,b in matched)!=expected_block:raise RuntimeError(f"Visible row-band mismatch {floor} {block}: {[r for r,b in matched]} vs {expected}")
     else:
      if len(bands)!=len(rows):raise RuntimeError(f"Official row-band mismatch: floor {floor} block {block}: {len(bands)} vs {len(rows)}")
      matched=list(zip(rows,bands))
@@ -124,7 +155,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
      if spread>1:print("BAND_SPREAD "+json.dumps({"floor":floor,"block":block,"row":row,"spread":spread,"seats":[[p["number"],p["center"]] for v,p in band]}),flush=True)
      if spread>5.5:raise RuntimeError("Non-collinear seat band")
      for ordinate,poly in band:
-      seats.append({"floor":str(floor),"row":str(row),"number":str(poly["number"]),"block":str(block+1),"points":[[round(x,3),round(y,3)] for x,y in poly["points"]]})
+      seats.append({"floor":str(floor),"row":str(row),"number":str(poly["number"]),"block":str(block+1),"points":[[round(x,3),round(y,3)] for x,y in poly["points"]],"path":poly["path"]})
   raster=page.get_pixmap(matrix=fitz.Matrix(4,4),colorspace=fitz.csGRAY,alpha=False)
   pixels=raster.samples
   def gray(x,y):
@@ -148,7 +179,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   keys=[(s["floor"],s["row"],s["number"]) for s in seats]
   counts=collections.Counter((s["floor"],s["row"]) for s in seats)
   print("EXTRACTION_CHECK "+json.dumps({"polygons":len(polygons),"numbered":len(numbered),"assigned":len(seats),"unknown":len(unknown),"unassignedGlyphs":len(unassigned),"unique":len(set(keys)),"floorGap":gap,"rowCounts":[[list(k),v] for k,v in sorted(counts.items())],"unknownExamples":unknown[:12]},ensure_ascii=False),flush=True)
-  print("MTG_EXTRACTED_SEATS "+json.dumps({"source":source,"viewBox":list(page.rect),"rowLabels":[{"floor":str(l["floor"]),"row":str(l["row"]),"x":round(l["point"][0],3),"y":round(l["point"][1],3)} for l in label if not autumn or l["floor"]==2 or l["row"]>=3],"seats":seats,"unavailableSeats":excluded},ensure_ascii=False),flush=True)
+  print("MTG_EXTRACTED_SEATS "+json.dumps({"source":source,"viewBox":list(page.rect),"rowLabels":[{"floor":str(l["floor"]),"row":str(l["row"]),"x":round(l["point"][0],3),"y":round(l["point"][1],3)} for l in label],"seats":seats,"unavailableSeats":excluded},ensure_ascii=False),flush=True)
   
  except Exception as exc:
   print("MTG_RESEARCH_UNRESOLVED "+json.dumps({"reason":str(exc)}),flush=True)

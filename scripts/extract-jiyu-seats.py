@@ -122,6 +122,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    for c in sorted(cells,key=lambda c:c["top"]):
     if not bands or c["top"]-statistics.median(x["top"] for x in bands[-1])>2:bands.append([])
     bands[-1].append(c)
+   print("JIYU_ALL_CELL_BANDS "+json.dumps({"file":source["file"],"block":block,"bands":[[round(statistics.mean(c["center"].imag for c in b),1),len(b)] for b in bands]}),flush=True)
    bands=[b for b in bands if len(b)>=5]
    bands.sort(key=lambda b:statistics.mean(c["center"].imag for c in b))
    yy=[statistics.mean(c["center"].imag for c in b) for b in bands]
