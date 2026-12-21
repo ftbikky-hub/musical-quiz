@@ -3,7 +3,7 @@ import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
 import type {Worker} from "tesseract.js";
 import {readTicket,readCastSheet,fillMissingTicket,type CastReading} from "@/lib/theater-resume/ocr";
-import {duplicateCandidate,type ResumeRecord,type migrationCandidates} from "@/lib/theater-resume/model";
+import {duplicateCandidate,attendeesOf,type migrationCandidates} from "@/lib/theater-resume/model";
 import type {ResumeRow} from "@/lib/theater-resume/store";
 import {ResumeForm} from "./ResumeForm";
 type Candidate=ReturnType<typeof migrationCandidates>[number];
@@ -40,7 +40,7 @@ export function OcrReader({rows,candidates,initialLog,works,roles}:{rows:ResumeR
  const base:ResumeRow=existing?{...existing,casts:[...existing.casts],photos:[...existing.photos]}:{id:crypto.randomUUID(),watched_on:plan?.date||"",start_time:plan?.time||null,work_title:plan?.title||"",theater:plan?.venue||"",performance_slot:null,category:"その他",event_kind:plan?.kind==="concert"?"concert":"musical",attendance_status:plan?.suggestedStatus||"planned",source_activity_id:plan?.source==="activity"?plan.sourceId:null,source_plan_id:plan?.sourcePlanId,seat:null,casts:[],photos:[]};
  let result=fields?fillMissingTicket(base,fields) as ResumeRow:base;
  if(mode==="ticket"){
- const people=result.attendees?.length?result.attendees.map(p=>({...p})):[{kind:person,status:result.attendance_status||"planned"}];
+ const people=attendeesOf(result).map(p=>({...p}));
  let ticket=people.find(p=>p.kind===person);if(!ticket){ticket={kind:person,status:"planned"};people.push(ticket)}
  for(const key of ["seat_floor","seat_row","seat_number","seat_class"] as const)if(!ticket[key]&&fields?.[key])ticket[key]=fields[key];
  if(price&&reading?.faceAmount!=null&&ticket.paid_amount==null)ticket.paid_amount=reading.faceAmount;
