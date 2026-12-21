@@ -41,7 +41,7 @@ try{
  const context=await browser.newContext();
  await context.addCookies([{name:"theatre-shared-session",value:"fixture-owner",url:"http://127.0.0.1:3000",httpOnly:true,sameSite:"Lax"}]);
  const page=await context.newPage();await mkdir("artifacts/resume",{recursive:true});
- for(const [name,width,height] of [["iphone",390,844],["desktop",1440,1000]]){
+ for(const [name,width,height] of [["iphone",390,844],["iphone-small",375,667],["ipad",820,1180],["desktop",1440,1000]]){
   await page.setViewportSize({width,height});await page.goto("http://127.0.0.1:3000/theater-log");await page.getByRole("heading",{name:"私の観劇履歴書",exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false,"horizontal overflow "+name);
   await page.screenshot({path:"artifacts/resume/"+name+".png",fullPage:true});
@@ -93,6 +93,15 @@ try{
  await page.locator('input[name="source"]').waitFor({state:"detached"});
  assert.equal(rows.length,5,"source imported once");
  assert.equal(await page.locator('input[name="source"]').count(),0,"linked source removed from migration candidates");
+ await page.getByLabel("表示する記録",{exact:true}).selectOption("all");
+ await page.getByText("38,500円",{exact:true}).waitFor();
+ await page.getByLabel("表示する記録",{exact:true}).selectOption("partner");
+ await page.getByText("16,000円",{exact:true}).waitFor();
+ await page.getByLabel("表示する記録",{exact:true}).selectOption("together");
+ await page.getByRole("button",{name:"集計・年鑑",exact:true}).click();
+ const downloading=page.waitForEvent("download");await page.getByRole("button",{name:"年鑑を画像で保存",exact:true}).click();
+ const download=await downloading;assert.equal(download.suggestedFilename(),"theatre-yearbook.png");
+ const png=await readFile(await download.path());assert.equal(png.readUInt32BE(16),1080);assert.equal(png.readUInt32BE(20),1440);
  await page.goto("http://127.0.0.1:3000/theater-log/read?log="+log);
  const data=await page.evaluate(async(day)=>{
   await document.fonts.ready;const c=document.createElement("canvas");c.width=1600;c.height=850;const x=c.getContext("2d");x.fillStyle="white";x.fillRect(0,0,c.width,c.height);x.fillStyle="black";x.font='44px "Noto Sans CJK JP", sans-serif';
