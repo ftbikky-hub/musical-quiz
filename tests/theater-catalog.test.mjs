@@ -66,3 +66,30 @@ test("custom catalog names require explicit creation and are never exposed to ot
  await assert.rejects(db.query("update theater_catalog_entries set name='改変'"),/permission denied/);
  }finally{await db.close()}
 });
+
+test("plan seats preserve source fields, snapshot performance and enforce owner access",async()=>{
+ const db=await catalogDb(false);
+ try{
+ await db.exec("set role service_role");
+ const seats=[{kind:"self",seat_floor:"1",seat_row:"3",seat_number:"14"},{kind:"partner",seat_floor:"1",seat_row:"3",seat_number:"15"}];
+ await db.query("select save_theater_plan_tickets($1,$2,$3,$4)",[a,pid,"spring-frozen-40230084",JSON.stringify(seats)]);
+ const saved=(await db.query("select * from theater_plan_tickets order by kind")).rows;assert.equal(saved.length,2);assert.equal(String(saved[0].start_time).slice(0,5),"13:30");
+ const original=(await db.query("select title,venue,date,time from personal_plans where id=$1",[pid])).rows[0];assert.equal(original.title,"アナと雪の女王");assert.equal(original.venue,"JR東日本四季劇場［春］");
+ await assert.rejects(db.query("select save_theater_plan_tickets($1,$2,$3,$4)",[b,pid,"spring-frozen-40230084",JSON.stringify(seats)]),/Plan not owned/);
+ await db.exec("reset role");await db.query("select set_config('request.jwt.claim.sub',$1,false)",[b]);await db.exec("set role authenticated");
+ assert.equal((await db.query("select * from theater_plan_tickets")).rows.length,0);
+ await assert.rejects(db.query("select save_theater_plan_tickets($1,$2,$3,$4)",[a,pid,"fake",JSON.stringify(seats)]),/permission denied/);
+ await db.exec("reset role");await db.query("delete from personal_plans where id=$1",[pid]);assert.equal((await db.query("select * from theater_plan_tickets")).rows.length,0);
+ }finally{await db.close()}
+});
+test("known work source annotations are private aliases and do not merge different physical venues",async()=>{
+ const db=await catalogDb(false);
+ try{
+ await db.exec("set role service_role");
+ const canonical=(await db.query("select resolve_theater_catalog($1,'work','アナと雪の女王') id",[a])).rows[0].id;
+ const variant=(await db.query("select resolve_theater_catalog($1,'work','劇団四季「アナと雪の女王」東京') id",[a])).rows[0].id;assert.equal(variant,canonical);
+ const old=(await db.query("select resolve_theater_catalog($1,'theater','名古屋四季劇場',null,true) id",[a])).rows[0].id;
+ const modern=(await db.query("select resolve_theater_catalog($1,'theater','MTG名古屋四季劇場［熱田］',null,true) id",[a])).rows[0].id;assert.notEqual(old,modern);
+ await db.exec("reset role;set role anon");assert.equal((await db.query("select * from theater_catalog_aliases where alias='劇団四季「アナと雪の女王」東京'")).rows.length,0);
+ }finally{await db.close()}
+});
