@@ -84,7 +84,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    for x in sorted(l["point"][0] for l in labs):
     if not columns or x-columns[-1][-1]>6:columns.append([x])
     else:columns[-1].append(x)
-   if len(columns)!=2:raise RuntimeError("Official aisle-label columns do not match")
+   if len(columns)!=2:raise RuntimeError(f"Official aisle-label columns do not match floor={floor} split={split} ys={ys[:3]}..{ys[-3:]} columns={columns}")
    cuts=[statistics.median(xs) for xs in columns]
    for block in range(3):
     members=[g for g in numbered if (1 if g["center"][1]<split else 2)==floor and sum(g["center"][0]>x for x in cuts)==block]

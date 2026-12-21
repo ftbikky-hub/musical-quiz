@@ -17,17 +17,17 @@ export function OcrReader({rows,candidates,initialLog,works,roles}:{rows:ResumeR
  async function image(file:File|undefined){
  if(!file)return;setError("");setDraft(null);setReading(null);setCast([]);setRaw("");
  if(file.size>15*1024*1024){setError("画像は15MB以内で選択してください");return}
- const token=++serial.current;setBusy(true);setProgress("画像を準備中…");
+ const token=++serial.current;let engine:Worker|null=null;setBusy(true);setProgress("画像を準備中…");
  try{
  const bitmap=await createImageBitmap(file);const scale=Math.min(1,2400/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement("canvas");
  canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);const c=canvas.getContext("2d");if(!c){bitmap.close();throw Error("画像を読み込めません")}c.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("画像を読み込めません")),"image/png"));
- setPreview(URL.createObjectURL(blob));const {createWorker}=await import("tesseract.js");if(token!==serial.current)return;
- const engine=await createWorker("jpn+eng",1,{workerPath:"/ocr-engine/worker.min.js",corePath:"/ocr-engine/core",langPath:"/ocr-engine/languages",cacheMethod:"none",logger:m=>{if(token===serial.current)setProgress(m.status==="recognizing text"?"文字を読み取り中 "+Math.round(m.progress*100)+"%":"読取エンジンを準備中…")}});
+ if(token!==serial.current)return;setPreview(URL.createObjectURL(blob));const {createWorker}=await import("tesseract.js");if(token!==serial.current)return;
+ engine=await createWorker("jpn+eng",1,{workerPath:"/ocr-engine/worker.min.js",corePath:"/ocr-engine/core",langPath:"/ocr-engine/languages",cacheMethod:"none",logger:m=>{if(token===serial.current)setProgress(m.status==="recognizing text"?"文字を読み取り中 "+Math.round(m.progress*100)+"%":"読取エンジンを準備中…")}});
  if(token!==serial.current){await engine.terminate();return}worker.current=engine;
  const result=await engine.recognize(blob);if(token!==serial.current)return;
  setRaw(result.data.text);parse(result.data.text);setProgress("読み取り完了");
- }catch(e){if(token===serial.current)setError(e instanceof Error?e.message:"画像を読み取れません")}finally{await worker.current?.terminate();worker.current=null;if(token===serial.current)setBusy(false)}
+ }catch(e){if(token===serial.current)setError(e instanceof Error?e.message:"画像を読み取れません")}finally{await engine?.terminate();if(worker.current===engine)worker.current=null;if(token===serial.current)setBusy(false)}
  }
  const fields=reading?.fields;
  const possible=fields?rows.filter(r=>(!fields.work_title||r.work_title===fields.work_title)&&(!fields.watched_on||r.watched_on===fields.watched_on)&&duplicateCandidate(r,{...r,...fields})!=="different"):[];

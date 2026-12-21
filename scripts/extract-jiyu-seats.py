@@ -68,6 +68,11 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    family=.245 if cx<264 else -.245 if cx>442 else 0
    glyphs.append(dict(g,char=char,theta=theta,family=family))
   print("JIYU_GLYPH_COUNTS "+json.dumps(collections.Counter(str(g["family"])+":"+g["char"] for g in glyphs)),flush=True)
+  pix=page.get_pixmap(matrix=fitz.Matrix(4,4),colorspace=fitz.csGRAY,alpha=False);samples=pix.samples
+  def visible(g):
+   values=[samples[max(0,min(pix.height-1,round(p.imag*4)))*pix.stride+max(0,min(pix.width-1,round(p.real*4)))] for p in g["pts"]]
+   return sum(v<180 for v in values)>len(values)*.35
+  glyphs=[g for g in glyphs if visible(g)]
   seats=[];unbound=[];bands_by_block={}
   segments=[]
   for d in drawings:
@@ -78,6 +83,8 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
     elif item[0]=="qu":
      q=item[1];p=[q.ul,q.ur,q.lr,q.ll];raw.extend(("l",p[i],p[(i+1)%4]) for i in range(4))
     else:raw.append(item)
+   if d["closePath"] and raw and all(i[0] in ("l","c") for i in raw):
+    raw.append(("l",raw[-1][-1],raw[0][1]))
    for item in raw:
     if item[0]=="l":
      a,b=complex(item[1].x,item[1].y),complex(item[2].x,item[2].y)
@@ -119,7 +126,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    bands.sort(key=lambda b:statistics.mean(c["center"].imag for c in b))
    yy=[statistics.mean(c["center"].imag for c in b) for b in bands]
    gap=max(zip(yy,yy[1:]),key=lambda p:p[1]-p[0]);split=sum(gap)/2
-   print("JIYU_CELL_ROWS "+json.dumps({"file":source["file"],"block":block,"counts":[[1 if y<split else 2,len(b),[c["chars"] for c in sorted(b,key=lambda c:c["center"].real)]] for y,b in zip(yy,bands)]}),flush=True)
+   print("JIYU_CELL_ROWS "+json.dumps({"file":source["file"],"block":block,"counts":[[1 if y<split else 2,round(y,1),len(b),[c["chars"] for c in sorted(b,key=lambda c:c["center"].real)]] for y,b in zip(yy,bands)]}),flush=True)
    for floor,expected_rows in ((1,EXPECTED_1),(2,EXPECTED_2)):
     groups=[b for y,b in zip(yy,bands) if (1 if y<split else 2)==floor]
     expected=[(r+1,ranges[block]) for r,ranges in enumerate(expected_rows) if ranges[block] is not None]
