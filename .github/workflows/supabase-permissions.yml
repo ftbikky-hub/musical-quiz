@@ -75,3 +75,7 @@ jobs:
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder-not-a-real-key
+
+      - name: Verify production privacy and public cast/archive routes
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: node scripts/theater-production-smoke.mjs
