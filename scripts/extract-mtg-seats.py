@@ -146,7 +146,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
       row=scores[0][1]
       if row in expected:matched.append((row,band))
      expected_block=list(range(3,23)) if floor==1 and block!=1 else list(range(2,23)) if floor==1 else list(range(1,13))
-      if sorted(r for r,b in matched)!=expected_block:raise RuntimeError(f"Visible row-band mismatch {floor} {block}: {[r for r,b in matched]} vs {expected}")
+     if sorted(r for r,b in matched)!=expected_block:raise RuntimeError(f"Visible row-band mismatch {floor} {block}: {[r for r,b in matched]} vs {expected}")
     else:
      if len(bands)!=len(rows):raise RuntimeError(f"Official row-band mismatch: floor {floor} block {block}: {len(bands)} vs {len(rows)}")
      matched=list(zip(rows,bands))

@@ -215,3 +215,7 @@ export function validateAttendeeSeats(people:Attendance[]){
  const key=(p:Attendance)=>[p.seat_floor,p.seat_row,p.seat_number,p.seat_block].map(v=>(v||"").normalize("NFKC").replace(/[階列番\\s]/gu,"").toUpperCase()).join("|");
  if(tickets.length===2&&tickets.every(p=>p.seat_floor&&p.seat_row&&p.seat_number)&&key(tickets[0])===key(tickets[1]))throw new Error("二人の座席が同じです。各チケットの座席を確認してください。");
 }
+
+export function castHistoryFor(records:ResumeRecord[],work:string,role:string,actor:string,today:string){
+ return [...new Map(records.map(r=>[r.id,r])).values()].filter(r=>contributes(r,today)&&nameKey(r.work_title)===nameKey(work)&&r.casts?.some(c=>c.confirmation==="confirmed"&&nameKey(c.role_name||"")===nameKey(role)&&nameKey(c.actor_name)===nameKey(actor))).sort((a,b)=>b.watched_on.localeCompare(a.watched_on));
+}

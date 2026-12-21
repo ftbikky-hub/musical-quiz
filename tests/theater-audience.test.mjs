@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {audienceRecords,ticketTotals,summarize,yearbookFacts,validateAttendeeSeats} from "../lib/theater-resume/model.ts";
+import {audienceRecords,ticketTotals,summarize,yearbookFacts,validateAttendeeSeats,castHistoryFor} from "../lib/theater-resume/model.ts";
 const day="2026-12-20",base={id:"one",watched_on:day,work_title:"作品",theater:"劇場",performance_slot:"matinee",event_kind:"musical",casts:[{actor_name:"俳優",role_name:"役",confirmation:"confirmed"}]};
 test("shared performance counted once, each attendee once, unknown price remains missing",()=>{
  const rows=[{...base,attendees:[{kind:"self",status:"attended",paid_amount:10000},{kind:"partner",status:"attended",paid_amount:null}]}];
@@ -29,4 +29,11 @@ test("two attendees cannot silently use the same fully specified seat",()=>{
  assert.throws(()=>validateAttendeeSeats([self,partner]),/座席が同じ/);
  assert.doesNotThrow(()=>validateAttendeeSeats([self,{...partner,seat_number:"6"}]));
  assert.doesNotThrow(()=>validateAttendeeSeats([self,{...partner,status:"cancelled"}]));
+});
+test("historical-role comparison uses confirmed actual visits and deduplicates performances",()=>{
+ const r={...base,attendance_status:"attended"};
+ assert.equal(castHistoryFor([r,r],r.work_title,"役","俳 優",day).length,1);
+ assert.equal(castHistoryFor([{...r,attendance_status:"planned"}],r.work_title,"役","俳優",day).length,0);
+ assert.equal(castHistoryFor([{...r,casts:[{actor_name:"俳優",role_name:"役",confirmation:"candidate"}]}],r.work_title,"役","俳優",day).length,0);
+ assert.equal(castHistoryFor([r],r.work_title,"違う役","俳優",day).length,0);
 });
