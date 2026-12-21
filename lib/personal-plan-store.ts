@@ -22,7 +22,11 @@ export function planErrorResponse(error: unknown) {
 }
 export function checkPlanOrigin(request: Request) {
   const origin = request.headers.get("origin");
-  if (!origin || origin !== new URL(request.url).origin) throw new PlanStoreError("この画面からもう一度操作してください。", 403);
+  const url=new URL(request.url),host=request.headers.get("host");
+  // Next's internal request URL can use localhost behind a proxy. Host is the
+  // browser's target authority; unlike Origin it cannot be set by page scripts.
+  const expected=host?url.protocol+"//"+host:url.origin;
+  if (!origin || origin !== expected) throw new PlanStoreError("この画面からもう一度操作してください。", 403);
 }
 export async function listPersonalPlans(): Promise<PersonalPlan[]> {
   const { db, userId } = await planStore();
