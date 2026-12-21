@@ -48,7 +48,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    if len(d["items"]) not in (1,4,5) or not (6<d["rect"].width<14 and 7<d["rect"].height<15):continue
    g=geometry(d)
    if not g or not 55<g["area"]<160:continue
-   old=next((p for p in candidates if math.dist(p["center"],g["center"])<.2),None)
+   old=next((p for p in candidates if math.dist(p["center"],g["center"])<1),None)
    if old:
     if g["area"]>old["area"]:old.update(g)
    else:candidates.append(g)
@@ -123,6 +123,6 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   center=sorted(int(s["number"]) for s in visible if s["floor"]=="1" and s["row"]=="C" and s["block"]=="2")
   if center!=list(range(12,28)):raise RuntimeError(f"Printed first-row digit calibration failed: {center}")
   print("OSAKA_EXTRACTION_CHECK "+json.dumps({"candidates":len(candidates),"numbered":len(numbered),"visible":len(visible),"masked":len(masked),"unassigned":unassigned[:10],"alignment":alignment}),flush=True)
-  print("OSAKA_EXTRACTED_SEATS "+json.dumps({"source":source,"viewBox":list(page.rect),"rowLabels":[{"floor":str(l["floor"]),"row":l["row"],"x":round(l["point"][0],3),"y":round(l["point"][1],3)} for l in labels if l["floor"]==2 or l["row"]>="B"],"seats":visible},ensure_ascii=False),flush=True)
+  print("OSAKA_EXTRACTED_SEATS "+json.dumps({"source":source,"viewBox":list(page.rect),"rowLabels":[{"floor":str(l["floor"]),"row":l["row"],"x":round(l["point"][0],3),"y":round(l["point"][1],3)} for l in labels if l["floor"]==2 or l["row"]>="B"],"seats":visible,"unavailableSeats":masked},ensure_ascii=False),flush=True)
  except Exception as exc:
   print("OSAKA_RESEARCH_UNRESOLVED "+json.dumps({"file":source["file"],"reason":str(exc)}),flush=True)

@@ -88,7 +88,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    for item in raw:
     if item[0]=="l":
      a,b=complex(item[1].x,item[1].y),complex(item[2].x,item[2].y)
-     if 18<abs(b-a)<24:segments.append((a,b))
+     if 16<abs(b-a)<26:segments.append((a,b))
   for family,block in ((.245,0),(0,1),(-.245,2)):
    members=[g for g in glyphs if g["family"]==family]
    angles=[]
@@ -106,7 +106,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
     aa,bb=a*turn,b*turn
     if abs(aa.real-bb.real)<.8:
      if aa.imag>bb.imag:a,b,aa,bb=b,a,bb,aa
-     if 18<bb.imag-aa.imag<24:vertical.append({"u":(aa.real+bb.real)/2,"top":aa.imag,"bottom":bb.imag,"a":a,"b":b})
+     if 16<bb.imag-aa.imag<26:vertical.append({"u":(aa.real+bb.real)/2,"top":aa.imag,"bottom":bb.imag,"a":a,"b":b})
    # Pair drawn neighbouring dividers only. Complete rows are checked against the official visual transcription; all recognized digits are independent cross-checks.
    cells=[]
    for left in vertical:
