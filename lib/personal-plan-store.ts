@@ -35,3 +35,15 @@ export async function listPersonalPlans(): Promise<PersonalPlan[]> {
   }
   return rows;
 }
+
+export async function planCatalogFields(plan:Pick<PersonalPlan,"title"|"venue"|"kind">,raw:unknown,session:Awaited<ReturnType<typeof planStore>>){
+ if(!raw||typeof raw!=="object"||!("catalog_work_id" in raw)||!["theatre","concert"].includes(plan.kind))return {};
+ const input=raw as Record<string,unknown>,result:Record<string,string|null>={};
+ for(const [kind,name,key] of [["work",plan.title,"catalog_work_id"],["theater",plan.venue,"catalog_theater_id"]] as const){
+  if(!name){result[key]=null;continue;}
+  const resolved=await session.db.rpc("resolve_theater_catalog",{p_owner:session.userId,p_kind:kind,p_name:name,p_id:input[key]||null,p_create:input[kind==="work"?"allow_new_work":"allow_new_theater"]==="yes"});
+  if(resolved.error)throw new PlanStoreError("作品・劇場を候補から選択するか、新規追加を確認してください。",400);
+  result[key]=resolved.data;
+ }
+ return result;
+}

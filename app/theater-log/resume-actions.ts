@@ -1,8 +1,8 @@
 "use server";
 import {redirect} from "next/navigation";
 import {revalidatePath} from "next/cache";
-import {resumeStore,listResume,resumeCandidates,enrichResumeCast} from "@/lib/theater-resume/store";
-import {categories,kinds,statuses,validDay,normalizeTime,money,seatLabel,nameKey,validateAttendeeSeats,type Attendance} from "@/lib/theater-resume/model";
+import {resumeStore,listResume,enrichResumeCast} from "@/lib/theater-resume/store";
+import {categories,kinds,statuses,validDay,normalizeTime,money,seatLabel,validateAttendeeSeats,type Attendance} from "@/lib/theater-resume/model";
 import {seatLayouts} from "@/lib/theater-seats/layouts";
 import {matchesPerformance} from "@/lib/theater-seats/model";
 import {importResumeChunk} from "@/lib/theater-resume/import";
@@ -52,7 +52,7 @@ export async function saveResume(form:FormData){
  revalidatePath("/theater-log");redirect("/theater-log/"+result.data.id);
 }
 export async function importResume(form:FormData){
- const keys=[...new Set(form.getAll("source").map(String))];if(!keys.length)throw new Error("取り込む候補を選んでください");
+ const keys=[...new Set(form.getAll("source").map(String))];if(keys.length>100)throw new Error("一度に100件まで選択してください");if(!keys.length)throw new Error("取り込む候補を選んでください");
  let failed=0;for(let n=0;n<keys.length;n+=3){const items=await importResumeChunk(keys.slice(n,n+3));failed+=items.filter(i=>i.status==="failed").length;}
  revalidatePath("/theater-log");redirect("/theater-log?tab=history"+(failed?"&importFailed="+failed:""));
 }
