@@ -7,6 +7,7 @@ export type ResumeStatus = typeof statuses[number];
 export type ResumeKind = typeof kinds[number];
 export type Session = "matinee" | "soiree" | "other" | null;
 export type ResumeRecord = {
+  catalog_work_id?:string|null;catalog_theater_id?:string|null;source_refs?:{source_kind:string;source_id:string}[];
   id: string; watched_on: string; performance_slot: Session; work_title: string;
   theater: string | null; start_time?: string | null; category?: string;
   event_kind?: ResumeKind; attendance_status?: ResumeStatus;
@@ -180,8 +181,8 @@ export function money(value: unknown): number | null {
 export type ActivitySource = {id:string;kind:string;date:string;time:string|null;title:string;venue:string;source_plan_id:string|null};
 export type PlanSource = {id:string;kind:string;status:string;date:string;time:string|null;title:string;venue:string};
 export function migrationCandidates(activities:ActivitySource[],plans:PlanSource[],records:ResumeRecord[],today:string) {
-  const activityIds=new Set(records.map(r=>r.source_activity_id).filter(Boolean));
-  const planIds=new Set(records.map(r=>r.source_plan_id).filter(Boolean));
+  const activityIds=new Set(records.flatMap(r=>[r.source_activity_id,...(r.source_refs||[]).filter(s=>s.source_kind==="activity").map(s=>s.source_id)]).filter(Boolean));
+  const planIds=new Set(records.flatMap(r=>[r.source_plan_id,...(r.source_refs||[]).filter(s=>s.source_kind==="plan").map(s=>s.source_id)]).filter(Boolean));
   const sources=activities.filter(a=>["theatre","concert"].includes(a.kind));
   const representedPlans=new Set(sources.map(a=>a.source_plan_id).filter(Boolean));
   return [

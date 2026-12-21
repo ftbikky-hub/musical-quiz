@@ -5,6 +5,7 @@ import {summarize,seatLabel,categories,audienceRecords,attendeesOf,type Audience
 import type {ResumeRow} from "@/lib/theater-resume/store";
 import type {migrationCandidates} from "@/lib/theater-resume/model";
 import {importResume,confirmResume,renamePartner} from "@/app/theater-log/resume-actions";
+import {BulkImport} from "./BulkImport";
 import {MemoryExport} from "./MemoryExport";
 import {SeatSources} from "./SeatSources";
 import {OfficialSeatMap} from "./OfficialSeatMap";
@@ -56,7 +57,7 @@ export function ResumeDashboard({rows,candidates,today,name,warning,initialTab,p
    {!past.length&&<p className={s.panel}>履歴がまだありません。行動記録や予定からの候補を確認して取り込めます。</p>}
    </>}
    <details className={s.panel} open={rows.length===0}><summary>行動記録・予定から取り込む（{candidates.length}候補）</summary><p className={s.note}>元データを残し、関連IDで再登録を防ぎます。行動記録の過去分は観劇済みとして、カレンダー予定は過去日でも予定として登録します。</p>
-    <form action={importResume}><label><input type="checkbox" onChange={e=>{const checked=e.target.checked;e.currentTarget.form?.querySelectorAll<HTMLInputElement>('input[name="source"]').forEach(input=>{input.checked=checked})}}/> すべて選択</label><div className={s.candidates}>{candidates.map(c=><label key={c.source+":"+c.sourceId}><input type="checkbox" name="source" value={c.source+":"+c.sourceId}/><span><strong>{c.date} {c.time}　{c.title}</strong><small>{c.venue} ／ {c.source==="activity"?"行動記録":"予定"} ／ {statusLabels[c.suggestedStatus]}</small></span></label>)}</div><button disabled={!candidates.length}>選択した候補を一括登録</button></form>
+    <BulkImport candidates={candidates} onComplete={()=>setTab("history")}/>
    </details>
   </>}
   {tab==="archive"&&<><p className={s.panel}><Link href={"/theater-log/cast-archive?audience="+audience}>歴代キャストと観劇状況を照合 ↗</Link></p><div className={s.rankings}><section className={s.panel}><h2>作品アーカイブ</h2>{stats.works.map(w=><details key={w.label}><summary>{w.label} ／ {w.count}回</summary>{viewed.filter(r=>r.work_title===w.label&&r.attendance_status==="attended"&&r.watched_on<=today).map(r=>card(r))}</details>)}</section><section className={s.panel}><h2>俳優・役のアーカイブ</h2>{stats.actors.map(a=><details key={a.name}><summary>{a.name} ／ {a.count}回</summary><p>初観劇 {a.first} ／ 最終観劇 {a.last}</p>{a.roles.map(role=><p key={role.label}>{role.label} ／ {role.count}回</p>)}{viewed.filter(r=>a.logIds.includes(r.id)).map(r=>card(r))}</details>)}</section></div></>}

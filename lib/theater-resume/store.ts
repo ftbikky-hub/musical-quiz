@@ -18,7 +18,12 @@ export async function listResume(){
   const ids=r.data.map(l=>l.id);
   const tickets=ids.length?await db.from("theater_log_attendees").select("*,person:theater_journal_people(kind,display_name)").eq("owner_id",userId).in("log_id",ids):{data:[],error:null};
   if(tickets.error)throw new Error("観劇者情報を取得できません");
-  rows.push(...(r.data as ResumeRow[]).map(row=>({...row,attendees:(tickets.data||[]).filter(p=>p.log_id===row.id).map(p=>({...p,kind:p.person.kind,display_name:p.person.display_name}))})));if(r.data.length<500)break;
+  const links=ids.length?await db.from("theater_log_sources").select("log_id,source_kind,source_id").eq("owner_id",userId).in("log_id",ids):{data:[],error:null};
+  if(links.error)throw new Error("関連記録を取得できません");
+  const catalogIds=[...new Set(r.data.flatMap(l=>[l.catalog_work_id,l.catalog_theater_id]).filter(Boolean))];
+  const catalog=catalogIds.length?await db.from("theater_catalog_entries").select("id,name").in("id",catalogIds):{data:[],error:null};
+  if(catalog.error)throw new Error("作品・劇場の名称を取得できません");
+  rows.push(...(r.data as ResumeRow[]).map(row=>({...row,work_title:catalog.data?.find(e=>e.id===row.catalog_work_id)?.name||row.work_title,theater:catalog.data?.find(e=>e.id===row.catalog_theater_id)?.name||row.theater,source_refs:(links.data||[]).filter(l=>l.log_id===row.id),attendees:(tickets.data||[]).filter(p=>p.log_id===row.id).map(p=>({...p,kind:p.person.kind,display_name:p.person.display_name}))})));if(r.data.length<500)break;
  }
  return rows;
 }

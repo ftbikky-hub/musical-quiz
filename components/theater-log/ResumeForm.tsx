@@ -2,6 +2,7 @@
 import {useState,useTransition,type FormEvent} from "react";
 import {saveResume} from "@/app/theater-log/resume-actions";
 import {categories,type ResumeRecord} from "@/lib/theater-resume/model";
+import {CatalogFields} from "./CatalogFields";
 import {AttendeeFields} from "./AttendeeFields";
 import {PhotoUploader,type PhotoFormItem} from "./PhotoUploader";
 import type {ResumeRow} from "@/lib/theater-resume/store";
@@ -26,7 +27,7 @@ export function ResumeForm({initial,partnerName}:{initial?:ResumeRow;partnerName
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
    {field("watched_on","観劇日","date")}{field("start_time","開演時刻","time")}
    <label>公演回<select aria-label="公演回" name="performance_slot" defaultValue={initial?.performance_slot||""}><option value="">未確認</option><option value="matinee">マチネ</option><option value="soiree">ソワレ</option><option value="other">その他</option></select></label>
-   <label>作品名<input name="work_title" value={work} required onChange={e=>{setWork(e.target.value)}}/></label><label>劇場名<input name="theater" value={theater} onChange={e=>{setTheater(e.target.value)}}/></label>
+   <CatalogFields work={work} theater={theater} onWork={setWork} onTheater={setTheater} workId={initial?.catalog_work_id} theaterId={initial?.catalog_theater_id}/>
    <label>カテゴリー<select aria-label="カテゴリー" name="category" defaultValue={initial?.category||"その他"}>{categories.map(c=><option key={c}>{c}</option>)}</select></label>
    <label>公演種別<select aria-label="公演種別" name="event_kind" defaultValue={initial?.event_kind||"musical"}><option value="musical">ミュージカル</option><option value="concert">コンサート</option><option value="play">舞台</option><option value="other">その他</option></select></label>
   </div>
@@ -40,6 +41,6 @@ export function ResumeForm({initial,partnerName}:{initial?:ResumeRow;partnerName
   </fieldset>
   <fieldset><legend>記念写真</legend><PhotoUploader logId={id} initialPhotos={initial?.photos.map(p=>({...p,caption:p.caption||""}))||[]} onPhotosChange={setPhotos}/></fieldset>
   <button disabled={pending} className="rounded-lg bg-slate-900 text-white px-6 py-3">{pending?"保存中…":"履歴書に保存"}</button>
-  <style jsx>{`input:not([type=checkbox]),select{display:block;width:100%;padding:.65rem;border:1px solid #d5c8ae;border-radius:.65rem;background:white}label{font-size:.85rem}legend{font-weight:600;margin-bottom:.7rem}fieldset{border:1px solid #d5c8ae;border-radius:1rem;padding:1rem}small,p{color:#625d51;font-size:.8rem;margin:.6rem 0}`}</style>
+  <style jsx global>{`.resume-form input:not([type=checkbox]):not([type=hidden]),.resume-form select{display:block;width:100%;padding:.65rem;border:2px solid #9a896b;border-radius:.65rem;background:#fffdf8;min-height:44px}.resume-form label{font-size:.85rem}.resume-form legend{font-weight:600;margin-bottom:.7rem}.resume-form fieldset{border:1px solid #d5c8ae;border-radius:1rem;padding:1rem}.resume-form small,.resume-form p{color:#625d51;font-size:.8rem;margin:.6rem 0} .resume-form input:focus-visible,.resume-form select:focus-visible,.resume-form button:focus-visible{outline:3px solid #a8731e;outline-offset:2px}.resume-form input[type=checkbox]{width:20px;height:20px;accent-color:#142333}.resume-form button{min-height:44px;padding:.65rem .9rem;border:1px solid #8d7952}.resume-form [role=alert]{background:#fff0ed;border:2px solid #a34132;padding:12px;color:#75291e}`}</style>
  </form>;
 }
