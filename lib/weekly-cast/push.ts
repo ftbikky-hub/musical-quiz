@@ -31,7 +31,7 @@ export async function pushConfig(db: SupabaseClient) {
 export function sendCastPush(
   subscription: PushSubscription,
   config: { public_key: string; private_key: string },
-  payload: { title: string; body: string; id?: string; receipt?: PushReceipt },
+  payload: { title: string; body: string; id?: string; testId?: string; receipt?: PushReceipt },
   transport = sendNotification,
 ) {
   if (!isPushEndpoint(subscription.endpoint)) throw new Error("通知先が無効です");
@@ -125,4 +125,12 @@ export function pushFailure(error: unknown) {
   const code=error && typeof error==="object" && "code" in error ? String(error.code):"";
   const safe=/^[A-Z][A-Z0-9_]{1,63}$/.test(code)?code:"TRANSPORT_ERROR";
   return {gateway_status:null,error_code:safe,error_detail:"Transport failure; gateway acceptance is unknown. Automatic resend suppressed.",retry_after:null};
+}
+
+export async function unconfirmedCastPushCount(db: SupabaseClient) {
+  const cutoff = new Date(Date.now() - 15 * 60_000).toISOString();
+  const result = await db.from("wc_push_deliveries").select("alert_id", {count:"exact",head:true})
+    .is("displayed_at",null).not("accepted_at","is",null).lte("accepted_at",cutoff);
+  if (result.error) throw new Error("通知の表示状況を確認できません");
+  return result.count ?? 0;
 }

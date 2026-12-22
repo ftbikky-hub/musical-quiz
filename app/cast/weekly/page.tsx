@@ -27,6 +27,8 @@ import { Admin } from "./admin";
 import { Favorites } from "./favorites";
 import { Search } from "./search";
 import { Alerts } from "./alerts";
+import { PushMaintenance } from "./alert-controls";
+import { pushConfig, unconfirmedCastPushCount } from "@/lib/weekly-cast/push";
 import { CastRunStatus, castRunStatus } from "./run-status";
 import styles from "./weekly.module.css";
 
@@ -194,6 +196,15 @@ export default async function Page({
   const ownerOnly = q.tab === "admin" || q.tab === "favorites" || q.tab === "alerts";
   const passwordSetup = q.tab === "alerts" && q.recovery?.startsWith("password") && await recoveryOwner();
   const db = ownerOnly ? ownerDb : readDb;
+  let notificationKey = "";
+  let unconfirmedPushCount = 0;
+  if (ownerDb && q.settings !== "1") {
+    try { notificationKey = (await pushConfig(ownerDb)).public_key; } catch { /* Cast display stays available if notification setup fails. */ }
+  }
+  if (ownerDb) {
+    try { unconfirmedPushCount = await unconfirmedCastPushCount(ownerDb); }
+    catch { unconfirmedPushCount = -1; }
+  }
   let panel;
   if (db) {
     try {
@@ -239,6 +250,9 @@ export default async function Page({
             ))}
           </nav>
           {q.message && <p role="status">{q.message}</p>}
+          {unconfirmedPushCount === -1 && <p role="status">通知の表示状況を確認できません。通知設定で接続を確認してください。</p>}
+          {unconfirmedPushCount > 0 && <p role="status">通知サービス受付後15分以上、端末表示を確認できない通知が{unconfirmedPushCount}件あります。未配信か受信報告の通信失敗かは未確定です。 <Link href="/cast/weekly?tab=alerts&settings=1">通知設定で確認する →</Link></p>}
+          {notificationKey && <PushMaintenance publicKey={notificationKey} />}
           {panel}
           {ownerDb && (
             <form className={styles.logout} action={signOut}>
