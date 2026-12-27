@@ -1,7 +1,9 @@
 import fitz,json,math,statistics,unicodedata,collections
 from pathlib import Path
+from remaining_masks import dark_masks,covered
 source=next(s for s in json.loads(Path("seat-research/index.json").read_text()) if s["file"]=="09050077.pdf")
 page=fitz.open("seat-research/"+source["file"])[0]
+masks=dark_masks(page)
 digits={chr(0xf6b1+i):str(i) for i in range(10)}
 def decode(s):return "".join(digits.get(c,unicodedata.normalize("NFKC",c)) for c in s)
 pix=page.get_pixmap(matrix=fitz.Matrix(5,5),colorspace=fitz.csGRAY,alpha=False);pixels=pix.samples
@@ -31,6 +33,7 @@ for b in page.get_text("rawdict")["blocks"]:
     first=group[0][1]["origin"];last=group[-1][1]["origin"]
     points=[(first[0]-v[0]*size*.8-u[0],first[1]-v[1]*size*.8-u[1]),(last[0]-v[0]*size*.8+u[0]*size*.55,last[1]-v[1]*size*.8+u[1]*size*.55),(last[0]+v[0]+u[0]*size*.55,last[1]+v[1]+u[1]*size*.55),(first[0]+v[0]-u[0],first[1]+v[1]-u[1])]
     cx=sum(p[0] for p in points)/4;cy=sum(p[1] for p in points)/4
+    if covered((cx,cy),masks):continue
     if sum(gray(cx+(x-cx)*v,cy+(y-cy)*v)>100 for x,y in points for v in (.55,.85))<3:continue
     words.append({"number":text,"origin":first,"u":u,"points":points,"size":size})
 ys=sorted(set(round(w["origin"][1],2) for w in words))

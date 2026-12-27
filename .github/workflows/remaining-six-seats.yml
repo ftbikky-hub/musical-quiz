@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/review-remaining-six.py'
+      - 'scripts/remaining_masks.py'
       - 'scripts/remaining-kaat-seats.py'
       - 'scripts/remaining-canal-seats.py'
       - 'scripts/remaining-sea-labels.py'

@@ -1,5 +1,6 @@
 import fitz,json,math,cmath,statistics,collections,base64
 from pathlib import Path
+from remaining_masks import dark_masks,covered
 from remaining_glyphs import match_boundary,boundary
 def geometry(d):
  pts=[];commands=[]
@@ -68,6 +69,7 @@ chair_geometry=geometry
 
 source=next(s for s in json.loads(Path("seat-research/index.json").read_text()) if s["file"]=="35030025.pdf")
 page=fitz.open("seat-research/"+source["file"])[0]
+masks=dark_masks(page)
 candidates=[]
 for d in page.get_drawings():
  if d["fill"] is None or max(d["fill"])>=.4 or not (3.9<d["rect"].height<5 and 1<d["rect"].width<7):continue
@@ -97,6 +99,7 @@ for g in candidates:
   unknown.append({"rect":list(g["rect"]),"matches":found});continue
  if sum(min(gray(p.real+dx,p.imag+dy) for dx in (-.2,0,.2) for dy in (-.2,0,.2))<180 for p in boundary(g))<len(boundary(g))*.35:continue
  r=g["rect"];cx=(r.x0+r.x1)/2;cy=(r.y0+r.y1)/2
+ if covered((cx,cy),masks):continue
  if sum(gray(cx+dx,cy+dy)>100 for dx in (-r.width*.5,r.width*.5) for dy in (-2.3,2.3))<2:continue
  words.append({"number":found[0],"center":(cx,cy),"points":[[r.x0-1,r.y0-1],[r.x1+1,r.y0-1],[r.x1+1,r.y1+1],[r.x0-1,r.y1+1]]})
 seats=[]
@@ -112,13 +115,16 @@ for floor,names in [(1,list("CDEFGHIJKLMNOPQRST")),(2,list("ABCDEFGHIJ"))]:
  for w in words:
   x,y=w["center"]
   if (1 if y<480 else 2)!=floor:continue
+  if floor==1 and x<100 and y>435:continue # printed wheelchair bay, not a normal seat
   if floor==2 and y<555:
    if x<120:row="L"
    elif x>490:row="R"
    else:raise RuntimeError("Unrecognized Canal upper side position")
   else:
    d=sorted((abs(y-v),i) for i,v in enumerate(ys))
-   if d[0][0]>2:raise RuntimeError("Unmatched Canal row")
+   if d[0][0]>2:
+    print("CANAL_UNMATCHED "+json.dumps({"word":w,"scores":d[:2]}),flush=True)
+    raise RuntimeError("Unmatched Canal row")
    row=names[d[0][1]]
   if floor==1 and row=="T" and x<100:continue # the official wheelchair bay
   seats.append({"floor":str(floor),"row":row,"number":w["number"],"block":str(1+sum(x>v for v in (165,260,350,443))),"points":w["points"]})
