@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/review-remaining-six.py'
+      - 'scripts/remaining-kaat-seats.py'
       - 'scripts/remaining-canal-seats.py'
       - 'scripts/remaining-sea-labels.py'
       - 'scripts/remaining_glyphs.py'
@@ -31,6 +32,8 @@ jobs:
       - run: python scripts/extract-sea-seats.py
         continue-on-error: true
       - run: python scripts/remaining-sea-labels.py
+        continue-on-error: true
+      - run: python scripts/remaining-kaat-seats.py
         continue-on-error: true
       - run: python scripts/remaining-canal-seats.py
         continue-on-error: true

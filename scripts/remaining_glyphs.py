@@ -21,7 +21,7 @@ def match_boundary(g,t):
  if T is None:return 1e9
  if "_tree" not in t:t["_tree"]=cKDTree(T)
  best=1e9
- for angle in (0,-math.atan(.267),math.atan(.267)):
+ for angle in g.get("angles",(0,-math.atan(.267),math.atan(.267))):
   G,gr=normalized([p*cmath.exp(1j*angle) for p in boundary(g)])
   if G is None or not .8<gr/tr<1.25:continue
   err=max(max(t["_tree"].query(G)[0]),max(cKDTree(G).query(T)[0]))
