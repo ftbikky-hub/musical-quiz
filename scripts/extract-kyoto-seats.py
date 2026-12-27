@@ -125,7 +125,10 @@ for floor,names in [(1,list("BCDEFGHIJKLMNOPQRSTUVWXYZ")),(2,["2"+c for c in "AB
   row=names[distances[0][1]]
   output.append({"floor":str(floor),"row":row,"number":p["number"],"block":str(1+sum(p["center"][0]>x for x in (227,353))),"points":p["points"],"path":p["path"]})
 keys=[(p["floor"],p["row"],p["number"]) for p in output]
-if len(set(keys))!=len(keys):raise RuntimeError("Duplicate Kyoto identity")
+if len(set(keys))!=len(keys):
+ duplicates={key for key,count in collections.Counter(keys).items() if count>1}
+ print("KYOTO_DUPLICATE_REVIEW "+json.dumps([p for p in output if (p["floor"],p["row"],p["number"]) in duplicates]),flush=True)
+ raise RuntimeError("Duplicate Kyoto identity")
 result={"source":source,"viewBox":list(page.rect),"seats":output,"unavailableSeats":[],"unknown":unknown}
 Path("seat-research/kyoto-candidate.json").write_text(json.dumps(result))
 print("KYOTO_RESEARCH_CANDIDATE "+json.dumps(result),flush=True)
