@@ -34,6 +34,10 @@ for source in wanted:
  if source["file"]=="09770019.pdf":
   crop=page.get_pixmap(matrix=fitz.Matrix(7,7),clip=fitz.Rect(85,180,225,270),alpha=False)
   print("DETAIL_PREVIEW mtg-wheelchair "+base64.b64encode(crop.tobytes("jpeg",jpg_quality=92)).decode(),flush=True)
+ if source["file"]=="09780085.pdf":
+  for name,rect in [("kyoto-o7",(194,295,218,315)),("kyoto-lower-left",(132,716,170,782))]:
+   crop=page.get_pixmap(matrix=fitz.Matrix(10,10),clip=fitz.Rect(*rect),alpha=False)
+   print("DETAIL_PREVIEW "+name+" "+base64.b64encode(crop.tobytes("jpeg",jpg_quality=92)).decode(),flush=True)
  if source["file"]=="35030025.pdf":
   labels=[{"rect":list(d["rect"]),"items":len(d["items"])} for d in page.get_drawings() if d["fill"] is not None and max(d["fill"])<.4 and 3.9<d["rect"].height<5 and 1<d["rect"].width<7 and 558<d["rect"].y0<570]
   print("CANAL_CALIBRATION "+json.dumps(sorted(labels,key=lambda d:d["rect"][0])),flush=True)

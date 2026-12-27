@@ -89,6 +89,10 @@ for g in glyph_candidates:
 raster=page.get_pixmap(matrix=fitz.Matrix(5,5),colorspace=fitz.csGRAY,alpha=False);pixels=raster.samples
 def gray(x,y):return pixels[max(0,min(raster.height-1,round(y*5)))*raster.stride+max(0,min(raster.width-1,round(x*5)))]
 glyphs=[g for g in glyphs if sum(min(gray(p.real+dx,p.imag+dy) for dx in (-.2,0,.2) for dy in (-.2,0,.2))<180 for p in boundary(g))>len(boundary(g))*.35]
+unique=[]
+for g in glyphs:
+ if not any(g["char"]==q["char"] and abs((g["rect"].x0+g["rect"].x1)-(q["rect"].x0+q["rect"].x1))<.3 and abs((g["rect"].y0+g["rect"].y1)-(q["rect"].y0+q["rect"].y1))<.3 for q in unique):unique.append(g)
+glyphs=unique
 def within(pt,poly):
  signs=[(poly[(i+1)%4][0]-poly[i][0])*(pt[1]-poly[i][1])-(poly[(i+1)%4][1]-poly[i][1])*(pt[0]-poly[i][0]) for i in range(4)]
  return all(v>=-.1 for v in signs) or all(v<=.1 for v in signs)
