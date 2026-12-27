@@ -88,7 +88,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
      if seat_size[0]<span["size"]<seat_size[1]:
       for char in span["chars"]:
        if char["c"] not in digits:continue
-       matches=[p for p in polygons if inside(char["origin"],p["points"])]
+       matches=[p for p in polygons if inside(((char["bbox"][0]+char["bbox"][2])/2,(char["bbox"][1]+char["bbox"][3])/2),p["points"])]
        if len(matches)==1:matches[0]["chars"].append({"text":digits[char["c"]],"origin":char["origin"],"dir":line["dir"]})
        else:unassigned.append(char)
   numbered=[]
