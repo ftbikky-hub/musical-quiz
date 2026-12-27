@@ -133,6 +133,7 @@ for c in chairs:
   scores=sorted((min(match_boundary(g,t) for t in refs),char) for char,refs in templates.items())
   if scores[0][0]>.045 or scores[1][0]-scores[0][0]<.02:text="";break
   text+=scores[0][1]
+ if not components and c["center"][1]<70:continue # erased former front-centre row beneath the stage overlay
  if not text.isdecimal() or not 1<=int(text)<=40:unknown.append({"center":c["center"],"side":c["side"],"text":text,"components":len(components)});continue
  c["number"]=text
 seats=[]
@@ -155,14 +156,16 @@ for floor in (1,2,3):
  for direction in ("L","R"):
   group=[c for c in members if c["side"] and (c["center"][0]<300)==(direction=="L")]
   if not group:raise RuntimeError("Missing KAAT side section")
-  slope=statistics.median(c["slope"] for c in group)
-  ordered=sorted(group,key=lambda c:c["center"][0]+slope*c["center"][1])
-  vals=[c["center"][0]+slope*c["center"][1] for c in ordered]
+  tangents=[(b["center"][0]-a["center"][0])/(b["center"][1]-a["center"][1]) for a in group for b in group if 3<abs(b["center"][1]-a["center"][1])<8 and abs((b["center"][0]-a["center"][0])/(b["center"][1]-a["center"][1]))<.15]
+  slope=statistics.median(tangents)
+  ordered=sorted(group,key=lambda c:c["center"][0]-slope*c["center"][1])
+  vals=[c["center"][0]-slope*c["center"][1] for c in ordered]
   gap=max(range(len(vals)-1),key=lambda i:vals[i+1]-vals[i]);cut=(vals[gap]+vals[gap+1])/2
   for c in ordered:
-   outer=(c["center"][0]+slope*c["center"][1]<cut)==(direction=="L")
+   outer=(c["center"][0]-slope*c["center"][1]<cut)==(direction=="L")
    row=direction+("2" if outer else "1")
    seats.append({"floor":str(floor),"row":row,"number":c["number"],"block":row,"points":c["points"],"path":c["path"],"kind":"standing" if floor>1 and outer else "seat"})
+print("KAAT_SIDE_REVIEW "+json.dumps([{"floor":s["floor"],"row":s["row"],"number":s["number"],"kind":s["kind"]} for s in seats if s["row"][0] in "LR"]),flush=True)
 keys=[(s["floor"],s["row"],s["number"]) for s in seats]
 duplicates={str(k):[s for s in seats if (s["floor"],s["row"],s["number"])==k] for k,v in collections.Counter(keys).items() if v>1}
 print("KAAT_DUPLICATES "+json.dumps(duplicates),flush=True)
