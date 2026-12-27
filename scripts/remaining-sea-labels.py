@@ -19,7 +19,8 @@ for b in page.get_text("rawdict")["blocks"]:
   for span in line["spans"]:
    size=span["size"];text=decode("".join(c["c"] for c in span["chars"])).strip()
    if 9.4<size<9.9 and text.isdecimal() and 1<=int(text)<=30 and visible(span["origin"],u,size):labels.append({"row":text,"origin":span["origin"]})
-   if not 6.6<size<7.4:continue
+   if 7.4<size<9.4:print("SEA_FONT_REVIEW "+json.dumps({"size":size,"text":text,"origin":span["origin"]}),flush=True)
+   if not 6.6<size<8.2:continue
    chars=[dict(c,text=decode(c["c"])) for c in span["chars"] if decode(c["c"]).isdecimal()]
    groups=[]
    for c in chars:
@@ -29,12 +30,12 @@ for b in page.get_text("rawdict")["blocks"]:
    for group in groups:
     text="".join(c["text"] for _,c in group)
     if not text.isdecimal() or not 1<=int(text)<=43:continue
-    if not any(visible(c["origin"],u,size) for _,c in group):continue
+    # Retain printed labels under category overlays; explicit source masks decide availability.
     first=group[0][1]["origin"];last=group[-1][1]["origin"]
     points=[(first[0]-v[0]*size*.8-u[0],first[1]-v[1]*size*.8-u[1]),(last[0]-v[0]*size*.8+u[0]*size*.55,last[1]-v[1]*size*.8+u[1]*size*.55),(last[0]+v[0]+u[0]*size*.55,last[1]+v[1]+u[1]*size*.55),(first[0]+v[0]-u[0],first[1]+v[1]-u[1])]
     cx=sum(p[0] for p in points)/4;cy=sum(p[1] for p in points)/4
     if covered((cx,cy),masks):continue
-    if sum(gray(cx+(x-cx)*v,cy+(y-cy)*v)>100 for x,y in points for v in (.55,.85))<3:continue
+
     words.append({"number":text,"origin":first,"u":u,"points":points,"size":size})
 ys=sorted(set(round(w["origin"][1],2) for w in words))
 gap=max(zip(ys,ys[1:]),key=lambda p:p[1]-p[0]);split=sum(gap)/2

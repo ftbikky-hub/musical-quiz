@@ -97,10 +97,10 @@ for g in candidates:
  if not found:found=[n for n,t in templates.items() if match_boundary(g,t)<.04]
  if len(found)!=1:
   unknown.append({"rect":list(g["rect"]),"matches":found});continue
- if sum(min(gray(p.real+dx,p.imag+dy) for dx in (-.2,0,.2) for dy in (-.2,0,.2))<180 for p in boundary(g))<len(boundary(g))*.35:continue
+ # Source numeric outlines also remain authoritative where blue category letters overlap.
  r=g["rect"];cx=(r.x0+r.x1)/2;cy=(r.y0+r.y1)/2
  if covered((cx,cy),masks):continue
- if sum(gray(cx+dx,cy+dy)>100 for dx in (-r.width*.5,r.width*.5) for dy in (-2.3,2.3))<2:continue
+
  words.append({"number":found[0],"center":(cx,cy),"points":[[r.x0-1,r.y0-1],[r.x1+1,r.y0-1],[r.x1+1,r.y1+1],[r.x0-1,r.y1+1]]})
 seats=[]
 for floor,names in [(1,list("CDEFGHIJKLMNOPQRST")),(2,list("ABCDEFGHIJ"))]:
