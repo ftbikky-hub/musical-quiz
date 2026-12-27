@@ -116,7 +116,7 @@ for d in drawings:
  if d["fill"] is None or max(d["fill"])>=.4 or not(.3<min(r.width,r.height)<4 and max(r.width,r.height)<6):continue
  g=glyph(d["items"])
  if g is None:continue
- b=boundary(g)
+ b=boundary(g);b=b[::max(1,len(b)//48)]
  if sum(min(gray(p.real+dx,p.imag+dy) for dx in (-.12,0,.12) for dy in (-.12,0,.12))<180 for p in b)<len(b)*.4:continue
  if any(abs(r.x0-q["rect"].x0)<.1 and abs(r.y0-q["rect"].y0)<.1 and abs(r.width-q["rect"].width)<.1 and abs(r.height-q["rect"].height)<.1 for q in ink):continue
  ink.append(d)
