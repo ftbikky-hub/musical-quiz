@@ -1,0 +1,29 @@
+name: Tsum catalog sync
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 3 * * *'
+
+permissions:
+  contents: read
+concurrency:
+  group: tsum-catalog-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main' && vars.TSUM_CATALOG_SYNC_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TSUM_SUPABASE_URL: ${{ vars.TSUM_SUPABASE_URL }}
+      TSUM_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.TSUM_SUPABASE_SERVICE_ROLE_KEY }}
+      TSUM_SYNC_FEED_URL: ${{ vars.TSUM_SYNC_FEED_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node scripts/tsum-catalog-sync.mjs

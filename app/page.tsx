@@ -49,6 +49,7 @@ export default function Home() {
           <nav className={styles.nav} aria-label="メインナビゲーション">
             <a href="#program">楽しみ方を選ぶ</a>
             <Link href="/theater-log">観劇記録 <Arrow diagonal /></Link>
+            <Link href="/tsum-collection">ツムツム管理 <Arrow diagonal /></Link>
           </nav>
         </header>
 
