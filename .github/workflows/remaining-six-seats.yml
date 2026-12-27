@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/review-remaining-six.py'
+      - 'scripts/remaining_glyphs.py'
       - 'scripts/remaining-ariake-seats.py'
       - 'scripts/remaining-mtg-seats.py'
       - 'scripts/extract-sea-seats.py'
@@ -19,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install PyMuPDF==1.26.6
+      - run: pip install PyMuPDF==1.26.6 scipy==1.16.3
       - run: python scripts/review-remaining-six.py
       - run: python scripts/remaining-ariake-seats.py
       - run: python scripts/remaining-mtg-seats.py

@@ -1,5 +1,6 @@
 import fitz,json,math,cmath,statistics,collections,base64
 from pathlib import Path
+from remaining_glyphs import match_boundary
 def geometry(d):
  pts=[];commands=[]
  for item in d["items"]:
@@ -11,7 +12,7 @@ def geometry(d):
  if not 5<math.hypot(d["rect"].width,d["rect"].height)<11:return None
  basis=next((p-origin for p in pts if abs(p-origin)>dist*.6),None)
  if not basis:return None
- return {"pts":pts,"commands":commands,"normalized":[(p-origin)/basis for p in pts],"basis":basis,"origin":origin,"rect":d["rect"]}
+ return {"pts":pts,"commands":commands,"normalized":[(p-origin)/basis for p in pts],"basis":basis,"origin":origin,"rect":d["rect"],"drawing":d}
 def det(a,b):return a.real*b.imag-a.imag*b.real
 def affine(g,t):
  if g["commands"]!=t["commands"] or len(g["pts"])!=len(t["pts"]):return (1e9,0,0,0)
@@ -102,6 +103,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
     # 6 and 9 share an affine outline after a half turn; official text is upright.
     if err<.025 and .65<ratio<1.25 and mx.real>0 and my.imag>0 and abs(cmath.phase(mx))<.45:matches.append(char)
    if not matches:matches=[c for c,t in templates.items() if cloud_error(g,t)<.035]
+   if not matches:matches=[c for c,t in templates.items() if match_boundary(g,t)<.04]
    if len(matches)==1:glyphs.append(dict(g,char=matches[0]))
   raster=page.get_pixmap(matrix=fitz.Matrix(5,5),colorspace=fitz.csGRAY,alpha=False);pixels=raster.samples
   def gray(x,y):return pixels[max(0,min(raster.height-1,round(y*5)))*raster.stride+max(0,min(raster.width-1,round(x*5)))]

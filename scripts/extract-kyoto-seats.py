@@ -1,5 +1,6 @@
 import fitz,json,math,cmath,statistics,collections,base64
 from pathlib import Path
+from remaining_glyphs import match_boundary
 def geometry(d):
  pts=[];commands=[]
  for item in d["items"]:
@@ -11,7 +12,7 @@ def geometry(d):
  if not 3<math.hypot(d["rect"].width,d["rect"].height)<8:return None
  basis=next((p-origin for p in pts if abs(p-origin)>dist*.6),None)
  if not basis:return None
- return {"pts":pts,"commands":commands,"normalized":[(p-origin)/basis for p in pts],"basis":basis,"origin":origin,"rect":d["rect"]}
+ return {"pts":pts,"commands":commands,"normalized":[(p-origin)/basis for p in pts],"basis":basis,"origin":origin,"rect":d["rect"],"drawing":d}
 def det(a,b):return a.real*b.imag-a.imag*b.real
 def affine(g,t):
  if g["commands"]!=t["commands"] or len(g["pts"])!=len(t["pts"]):return (1e9,0,0,0)
@@ -83,6 +84,7 @@ for g in glyph_candidates:
  for digit,t in templates.items():
   err,mx,my,ratio=affine(g,t)
   if err<.025 and .8<ratio<1.2 and mx.real>0 and my.imag>0 and abs(cmath.phase(mx))<.1:matches.append(digit)
+ if not matches:matches=[digit for digit,t in templates.items() if match_boundary(g,t)<.04]
  if len(matches)==1:glyphs.append(dict(g,char=matches[0]))
 raster=page.get_pixmap(matrix=fitz.Matrix(5,5),colorspace=fitz.csGRAY,alpha=False);pixels=raster.samples
 def gray(x,y):return pixels[max(0,min(raster.height-1,round(y*5)))*raster.stride+max(0,min(raster.width-1,round(x*5)))]
