@@ -145,7 +145,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
      offsets=[bp-min(labproj.values(),key=lambda lp:abs(bp-lp)) for bp in bandproj]
      offset=statistics.median(offsets)
      matched=[]
-     expected_block=list(range(3,23)) if floor==1 and block!=1 else list(range(2,23)) if floor==1 else list(range(1,13))
+     expected_block=list(range(3,22)) if floor==1 and block==2 else list(range(3,23)) if floor==1 and block==0 else list(range(2,23)) if floor==1 else list(range(1,13))
      for bp,band in zip(bandproj,bands):
       scores=sorted((abs(bp-lp-offset),r) for r,lp in labproj.items())
       if scores[0][0]>6 or scores[1][0]-scores[0][0]<5:raise RuntimeError(f"Ambiguous official row {floor} {block}: {scores[:2]}")

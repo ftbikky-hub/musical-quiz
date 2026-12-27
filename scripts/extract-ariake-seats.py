@@ -150,6 +150,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   keys=[(s["floor"],s["row"],s["number"]) for s in output]
   if len(set(keys))!=len(keys):
    duplicates={k:v for k,v in collections.Counter(keys).items() if v>1}
+   print("ARIAKE_MISSING_GLYPH_REVIEW "+json.dumps([{"rect":list(d["rect"]),"fill":d["fill"],"commands":[i[0] for i in d["items"]]} for d in drawings if 447<d["rect"].x0<462 and 708<d["rect"].y0<723]),flush=True)
    print("ARIAKE_GLYPH_INSPECT "+json.dumps([{"rect":list(g["rect"]),"commands":g["commands"],"matches":sorted([(error(g,t),c) for c,t in templates.items()])[:3]} for g in glyph_candidates if 457<g["rect"].x0<472 and 220<g["rect"].y0<237]),flush=True)
    print("ARIAKE_DUPLICATE_REVIEW "+json.dumps([s for s in output if (s["floor"],s["row"],s["number"]) in duplicates]),flush=True)
    raise RuntimeError("Duplicate source identities")

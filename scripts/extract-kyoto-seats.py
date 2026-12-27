@@ -98,6 +98,7 @@ for d in drawings:
  polygons.append(g)
 numbered=[];unknown=[]
 for p in polygons:
+ if p["center"][0]<180 and 250<p["center"][1]<285:continue # official wheelchair bay across L/M
  if p["center"][1]<90:continue # official stage overlay covers the old A-row objects
  cx,cy=p["center"]
  if sum(gray(cx+(x-cx)*v,cy+(y-cy)*v)>100 for x,y in p["points"] for v in (.35,.55,.75))<5:continue
@@ -118,7 +119,9 @@ for floor,names in [(1,list("BCDEFGHIJKLMNOPQRSTUVWXYZ")),(2,["2"+c for c in "AB
  ys=[statistics.median(p["center"][1] for p in b) for b in bands]
  for p in members:
   distances=sorted((abs(p["center"][1]-y),i) for i,y in enumerate(ys))
-  if distances[0][0]>2:raise RuntimeError("Unmatched printed seat row")
+  if distances[0][0]>2:
+   print("KYOTO_UNMATCHED "+json.dumps({"number":p["number"],"center":p["center"],"distances":distances[:2]}),flush=True)
+   raise RuntimeError("Unmatched printed seat row")
   row=names[distances[0][1]]
   output.append({"floor":str(floor),"row":row,"number":p["number"],"block":str(1+sum(p["center"][0]>x for x in (227,353))),"points":p["points"],"path":p["path"]})
 keys=[(p["floor"],p["row"],p["number"]) for p in output]
