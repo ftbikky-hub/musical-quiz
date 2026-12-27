@@ -1,0 +1,97 @@
+name: Remaining six official seat verification
+on:
+  pull_request:
+    paths:
+      - 'scripts/review-remaining-six.py'
+      - 'scripts/assert-official-seat-candidate.py'
+      - 'lib/theater-seats/official-layouts.json'
+      - 'scripts/remaining_masks.py'
+      - 'scripts/remaining-kaat-seats.py'
+      - 'scripts/remaining-canal-seats.py'
+      - 'scripts/remaining-sea-labels.py'
+      - 'scripts/remaining_glyphs.py'
+      - 'scripts/remaining-ariake-seats.py'
+      - 'scripts/remaining-mtg-seats.py'
+      - 'scripts/extract-sea-seats.py'
+      - 'scripts/extract-kyoto-seats.py'
+      - '.github/workflows/remaining-six-seats.yml'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install PyMuPDF==1.26.6 scipy==1.16.3
+      - run: python scripts/review-remaining-six.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: remaining-six-official-source-review
+          path: seat-research/
+
+
+  extract:
+    name: Seat extraction (${{ matrix.file }})
+    needs: review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - file: 40260057_2.pdf
+            script: remaining-ariake-seats.py
+            candidate: ariake-candidate.json
+          - file: 09180079.pdf
+            script: remaining-kaat-seats.py
+            candidate: kaat-candidate.json
+          - file: 09770019.pdf
+            script: remaining-mtg-seats.py
+            candidate: mtg-candidate.json
+          - file: 09050077.pdf
+            script: remaining-sea-labels.py
+            candidate: sea-candidate.json
+          - file: 09780085.pdf
+            script: extract-kyoto-seats.py
+            candidate: kyoto-candidate.json
+          - file: 35030025.pdf
+            script: remaining-canal-seats.py
+            candidate: canal-candidate.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: remaining-six-official-source-review
+          path: seat-research
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install PyMuPDF==1.26.6 scipy==1.16.3
+      - run: python 'scripts/${{ matrix.script }}'
+      - run: python scripts/assert-official-seat-candidate.py '${{ matrix.candidate }}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seat-candidate-${{ matrix.file }}
+          path: seat-research/*candidate.json
+
+  source-svg:
+    name: Official source SVG (${{ matrix.file }})
+    needs: review
+    if: always()
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        file: ['40260057_2.pdf', '09180079.pdf', '09770019.pdf', '09050077.pdf', '09780085.pdf', '35030025.pdf']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: remaining-six-official-source-review
+          path: seat-research
+      - run: python scripts/export-seat-source-svg.py '${{ matrix.file }}'

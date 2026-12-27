@@ -12,7 +12,7 @@ export async function saveSeats(form:FormData){
  if(!context||!layout||!matchesPerformance(layout,context.work,context.theater)||(layout.validFrom&&context.date<layout.validFrom)||(layout.validTo&&context.date>layout.validTo))throw new Error("この公演に対応する座席図を選んでください");
  const raw=String(form.get("seats")||"");if(raw.length>2000)throw new Error("座席を確認してください");const proposed=JSON.parse(raw) as Attendance[];
  if(!Array.isArray(proposed)||proposed.length<1||proposed.length>2||new Set(proposed.map(p=>p.kind)).size!==proposed.length)throw new Error("観劇者を確認してください");
- const seats=proposed.map(p=>{if(!["self","partner"].includes(p.kind))throw new Error("観劇者を確認してください");const s=layout.seats.find(s=>seatKey(s.floor,s.row,s.number)===seatKey(p.seat_floor||"",p.seat_row||"",p.seat_number||""));if(!s)throw new Error("通常席から座席を選択してください");return {kind:p.kind,status:"planned" as const,seat_floor:s.floor,seat_row:s.row,seat_number:s.number,seat_block:s.block,seat_layout_id:layout.id}});
+ const seats=proposed.map(p=>{if(!["self","partner"].includes(p.kind))throw new Error("観劇者を確認してください");const s=layout.seats.find(s=>seatKey(s.floor,s.row,s.number)===seatKey(p.seat_floor||"",p.seat_row||"",p.seat_number||""));if(!s)throw new Error("この版にある座席・立見位置から選択してください");return {kind:p.kind,status:"planned" as const,seat_floor:s.floor,seat_row:s.row,seat_number:s.number,seat_block:s.block,seat_layout_id:layout.id}});
  validateAttendeeSeats(seats);
  const updateLog=async(row:Awaited<ReturnType<typeof listResume>>[number])=>{
   const people=attendeesOf(row);for(const seat of seats){const found=people.find(p=>p.kind===seat.kind);if(found)Object.assign(found,{...seat,status:found.status});else people.push(seat)}

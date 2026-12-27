@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {seatKey,seatVisits,matchesPerformance} from "../lib/theater-seats/model.ts";
+import {seatKey,seatVisits,matchesPerformance,parseSeatSearch} from "../lib/theater-seats/model.ts";
 const layouts=JSON.parse(await readFile(new URL("../lib/theater-seats/official-layouts.json",import.meta.url),"utf8"));
 test("reviewed official layouts retain unique physical seat identities, source hashes and real aisle gaps",()=>{
  assert.ok(layouts.length>=1);
@@ -65,4 +65,65 @@ test("Maihama uses printed normal ranges and keeps wheelchair bays and covered b
  assert.ok(!matchesPerformance(l,"美女と野獣","舞浜アンフィシアター"));
  const keys=new Set(l.seats.map(s=>seatKey(s.floor,s.row,s.number)));
  assert.ok(l.unavailableSeats.every(s=>!keys.has(seatKey(s.floor,s.row,s.number))));
+});
+
+test("seat searches preserve literal mixed column names, zero and full-width ticket text",()=>{
+ assert.deepEqual(parseSeatSearch("２階２ｇ列０番","1"),{floor:"2",row:"2G",number:"0"});
+ assert.deepEqual(parseSeatSearch("A1列11番","2"),{floor:"2",row:"A1",number:"11"});
+ assert.deepEqual(parseSeatSearch("3階L2列20番","1"),{floor:"3",row:"L2",number:"20"});
+ assert.equal(parseSeatSearch("1階3列", "1"),null);assert.equal(parseSeatSearch("不明","1"),null);
+});
+
+const additionalIds=["ariake-lionking-40260057-2","kaat-notredame-09180079","mtg-phantom-09770019","sea-aladdin-09050077","kyoto-robot-09780085","craftia-cats-35030025"];
+test("all remaining official editions have vector sources, exact identifiers and distinct physical positions",async()=>{
+ const sources=JSON.parse(await readFile(new URL("../lib/theater-seats/official-sources.json",import.meta.url),"utf8"));
+ assert.equal(layouts.length,13);assert.equal(new Set(layouts.map(l=>l.id)).size,13);
+ for(const id of additionalIds){
+  const l=layouts.find(l=>l.id===id);assert.ok(l,id);
+  const source=sources.find(s=>s.url===l.sourceUrl);assert.equal(source.sha256,l.sha256);assert.equal(source.interactiveVerified,true);
+  const svg=await readFile(new URL("../public"+l.backgroundUrl,import.meta.url),"utf8");assert.ok(svg.includes("<svg"));assert.ok(!svg.includes("<script"));
+  const positions=l.seats.map(s=>s.floor+":"+s.points.map(p=>p.map(n=>n.toFixed(2)).join(",")).join(";"));
+  assert.equal(new Set(positions).size,positions.length,id+" has no duplicated physical hit targets");
+  for(const s of l.unavailableSeats||[])assert.ok(!l.seats.some(a=>seatKey(a.floor,a.row,a.number)===seatKey(s.floor,s.row,s.number)));
+ }
+});
+const has=(id,f,r,n)=>layouts.find(l=>l.id===id).seats.some(s=>seatKey(s.floor,s.row,s.number)===seatKey(f,r,n));
+test("Ariake digit outlines keep both digits and its rear left block really ends at row 19",()=>{
+ const id="ariake-lionking-40260057-2";assert.equal(layouts.find(l=>l.id===id).seats.length,1177);
+ assert.ok(has(id,"1","14","42"));assert.ok(has(id,"2","7","38"));
+ assert.ok(!has(id,"1","20","13"));assert.ok(has(id,"1","19","13"));
+ assert.ok(!has(id,"1","10","1"),"wheelchair bay label is not a normal chair");
+});
+test("MTG retains full-width 4, two-digit seat numbers and wheelchair replacements",()=>{
+ const id="mtg-phantom-09770019";assert.equal(layouts.find(l=>l.id===id).seats.length,1210);
+ assert.ok(has(id,"2","1","42"));assert.ok(has(id,"1","10","5"));assert.ok(!has(id,"1","10","4"));
+ assert.ok(has(id,"1","11","5"));assert.ok(!has(id,"1","11","1"));assert.ok(!has(id,"1","22","30"));
+ assert.ok(has(id,"1","2","14"));assert.ok(!has(id,"1","2","4"));
+});
+test("KAAT preserves AL/BL side labels and standing locations without duplicate side columns",()=>{
+ const id="kaat-notredame-09180079",l=layouts.find(l=>l.id===id);assert.equal(l.seats.length,1127);
+ for(const row of ["L1","L2"])assert.ok(has(id,"1",row,"12"));
+ assert.ok(has(id,"2","AL1","15"));assert.ok(has(id,"2","AL2","24"));
+ assert.ok(has(id,"3","BL1","17"));assert.ok(has(id,"3","BL2","12"));assert.ok(has(id,"3","BR2","23"));
+ assert.equal(l.seats.find(s=>s.floor==="3"&&s.row==="BL2"&&s.number==="12").kind,"standing");
+ assert.ok(!has(id,"1","2","11"));assert.ok(has(id,"1","3","11"));assert.ok(!has(id,"1","9","11"));
+ assert.ok(has(id,"1","23","13"));assert.ok(!has(id,"1","23","15"));
+});
+test("Sea excludes erased base rows instead of filling its aisle gaps or non-sale rear seats",()=>{
+ const id="sea-aladdin-09050077";assert.equal(layouts.find(l=>l.id===id).seats.length,1157);
+ assert.ok(has(id,"1","2","11"));assert.ok(!has(id,"1","2","9"));assert.ok(!has(id,"1","2","14"));
+ assert.ok(!has(id,"1","12","3"));assert.ok(has(id,"1","12","14"));assert.ok(has(id,"1","13","1"));
+ assert.ok(!has(id,"2","3","1"));assert.ok(has(id,"2","3","14"));
+ for(const row of ["20","21","22"]){assert.ok(has(id,"1",row,"32"));assert.ok(!has(id,"1",row,"34"));}
+});
+test("Kyoto retains the four real zero seats and literal 2G through 2J row labels",()=>{
+ const id="kyoto-robot-09780085";assert.equal(layouts.find(l=>l.id===id).seats.length,895);
+ for(const row of ["2G","2H","2I","2J"]){assert.ok(has(id,"2",row,"0"));assert.ok(has(id,"2",row,"1"));}
+ assert.ok(has(id,"1","O","7"));assert.ok(!has(id,"1","A","7"));
+});
+test("Craftia uses the actually printed 27 endings and keeps its R22 beneath the pricing label",()=>{
+ const id="craftia-cats-35030025";assert.equal(layouts.find(l=>l.id===id).seats.length,956);
+ for(const row of "JKLMNOPQRST")assert.ok(has(id,"1",row,"27"));
+ assert.ok(has(id,"1","R","22"));assert.ok(!has(id,"1","R","30"));assert.ok(has(id,"1","O","42"));
+ assert.ok(!has(id,"1","T","1"));assert.ok(has(id,"2","L","8"));assert.ok(!has(id,"2","L","7"));assert.ok(has(id,"2","R","7"));
 });
