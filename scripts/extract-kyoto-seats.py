@@ -98,6 +98,8 @@ for d in drawings:
  polygons.append(g)
 numbered=[];unknown=[]
 for p in polygons:
+ cx,cy=p["center"]
+ if sum(gray(cx+(x-cx)*v,cy+(y-cy)*v)>100 for x,y in p["points"] for v in (.35,.55,.75))<5:continue
  chars=sorted([g for g in glyphs if within(((g["rect"].x0+g["rect"].x1)/2,(g["rect"].y0+g["rect"].y1)/2),p["points"])],key=lambda g:g["rect"].x0)
  text="".join(g["char"] for g in chars)
  if not text.isdecimal() or not 1<=int(text)<=40:unknown.append(p["center"]);continue
@@ -120,4 +122,6 @@ for floor,names in [(1,list("BCDEFGHIJKLMNOPQRSTUVWXYZ")),(2,["2"+c for c in "AB
   output.append({"floor":str(floor),"row":row,"number":p["number"],"block":str(1+sum(p["center"][0]>x for x in (227,353))),"points":p["points"],"path":p["path"]})
 keys=[(p["floor"],p["row"],p["number"]) for p in output]
 if len(set(keys))!=len(keys):raise RuntimeError("Duplicate Kyoto identity")
-print("KYOTO_RESEARCH_CANDIDATE "+json.dumps({"source":source,"seats":output,"unknown":unknown}),flush=True)
+result={"source":source,"viewBox":list(page.rect),"seats":output,"unavailableSeats":[],"unknown":unknown}
+Path("seat-research/kyoto-candidate.json").write_text(json.dumps(result))
+print("KYOTO_RESEARCH_CANDIDATE "+json.dumps(result),flush=True)
