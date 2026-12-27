@@ -11,6 +11,16 @@ function baseKey(value: string) {
 }
 const editorialAliases = new Map([
   [baseKey("ナイトメアー・ビフォア・クリスマス〈セット〉"), baseKey("ナイトメアー〈セット〉")],
+  [baseKey("野獣（ビースト）"), baseKey("野獣")],
+  [baseKey("エルネスト・デラクルス"), baseKey("デラクルス")],
+  [baseKey("ベルウェザー副市長"), baseKey("ベルウェザー")],
+  [baseKey("スミー"), baseKey("スミ―")],
+  [baseKey("オビワン・ケノービ"), baseKey("オビ＝ワン・ケノービ")],
+  [baseKey("インディー・ジョーンズ"), baseKey("インディ・ジョーンズ")],
+  [baseKey("セベク・ジグボルト"), baseKey("セベク・ジルボルト")],
+  [baseKey("トレイ・クレーバー"), baseKey("トレイ・クローバー")],
+  [baseKey("ライトニング・マックィーン＋"), baseKey("ライトニング・マックイーン＋")],
+  [baseKey("江戸川コナン＋"), baseKey("コナン＋")],
 ]);
 export function identityKey(value: string) {
   const normalized = baseKey(value);
@@ -177,6 +187,18 @@ const namedVariants: Record<string, string> = {
   "/tsum/maui2/": "マウイ（Master Shape-Shifter Maui）",
 };
 
+const guideNames: Record<string, string> = {
+  "/32299.html": "マウイ（Maui）",
+  "/202713.html": "ジム・ホーキンス",
+  "/1603.html": "サリー（ナイトメア）",
+  "/183974.html": "グーフィー＋",
+  "/202710.html": "マウイ（Master Shape-Shifter Maui）",
+};
+
+// These entries are still in the guide's historical permanent list. The linked
+// individual pages document withdrawal from the ordinary BOX and later reruns.
+const retiredPremium = new Set(["/998.html", "/1603.html", "/218.html", "/2787.html"]);
+
 function japaneseIndex($: CheerioAPI, source: Source, page: URL, scope: string) {
   const rows: Claim[] = [];
   $(scope).find("a.trow-link[href]").each((_, node) => {
@@ -241,7 +263,8 @@ function guideIndex($: CheerioAPI, source: Source, page: URL, scope: string) {
 
 function guideDetail($: CheerioAPI, source: Source, page: URL, scope: string) {
   const heading = clean($("h1.entry-title, h2.entry-title").first().text());
-  const name = clean(/^ツムツム\s*(.+?)(?:の評価|のスキル|の使い方)/.exec(heading)?.[1] ?? "");
+  const headingName = clean(/^ツムツム\s*(.+?)(?:の評価|のスキル|の使い方)/.exec(heading)?.[1] ?? "");
+  const name = guideNames[page.pathname] ?? headingName;
   if (!validName(name)) return [];
   const fields = new Map<string, string>();
   const tables = $(scope).find("table").toArray();
@@ -267,12 +290,90 @@ function guideDetail($: CheerioAPI, source: Source, page: URL, scope: string) {
     /^(?:通常)?プレミアムBOXに常駐|^常駐ツム(?:$|\s|※|[。！])/.test(action) ? "permanent" :
     /^期間限定ツム(?:$|\s|※|[。！])/.test(action) ? "limited" : "unknown";
   const clauses = $(scope).find("p").toArray().flatMap(node => clean($(node).text()).split("。"));
-  const own = clauses.map(clause => key(clause)).filter(clause => clause.startsWith(`${key(name)}は`) || clause.startsWith(`「${key(name)}」は`));
+  const subjects = [name, headingName].filter(Boolean).map(key);
+  const own = clauses.map(key).filter(clause => subjects.some(subject => clause.startsWith(`${subject}は`) || clause.startsWith(`「${subject}」は`)));
   const permanent = own.some(clause => /プレミアムBOXから[^。]{0,32}常駐ツム/.test(clause));
-  const limited = own.some(clause => /は[、,]?(?:プレミアムBOXから[^。]{0,18}出現する)?期間限定ツム/.test(clause));
-  const factualCategory: Category = tableCategory !== "unknown" ? tableCategory :
+  const limited = own.some(clause => /は[、,]?(?:プレミアムBOXから[^。]{0,18}出現する[、,]?)?期間限定(?:の)?ツム/.test(clause)) ||
+    (own.some(clause => /プレミアムBOXから[^。]{0,24}出現/.test(clause)) &&
+      clauses.some(clause => /^ボイスもツムも期間限定/.test(clause.trim())));
+  const withdrawn = retiredPremium.has(page.pathname) && clauses.some(clause =>
+    /2016年2月(?:以降|のプレミアムBOX仕様変更後以降)[^。]*(?:出なくなって|出現しなくなって|登場しなくなって)/.test(clause)) &&
+    $(scope).find("tr").toArray().some(row => /復活登場|限定復活/.test($(row).text()) && /ピックアップ|セレクトBOX/.test($(row).text()));
+  const factualCategory: Category = withdrawn ? "limited" : tableCategory !== "unknown" ? tableCategory :
     permanent && !limited ? "permanent" : limited && !permanent ? "limited" : "unknown";
-  return [{ ...claim, category: factualCategory, level, steps: transitionTable($, tables, level) }];
+  const steps = transitionTable($, tables, level);
+  return [{ ...claim, category: factualCategory, level, steps, ...(steps === null ? {} : { skillDetail: true as const }) },
+    ...(withdrawn ? [{ ...makeClaim(source, page, name, new Map(), null, "withdrawal"), category: "limited" as const }] : [])];
+}
+
+const premiumGroups = new Map<string, Category>([
+  ["常駐ツム", "permanent"], ["期間限定のツム", "limited"], ["プレミアムBOX+のツム", "plus"],
+  ["アイテムストア限定のツム", "reward"], ["ピックアップ限定のツム", "limited"],
+  ["イベント報酬のツム", "reward"], ["ログイン報酬のツム", "reward"],
+  ["友達招待・ビンゴ報酬のツム", "reward"], ["ぬりえミッション報酬のツム", "reward"],
+]);
+
+function premiumBox($: CheerioAPI, source: Source, page: URL, scope: string) {
+  const table = $(scope).find("table").filter((_, node) => {
+    const headings = $(node).find("tr > td[colspan],tr > th[colspan]").map((_, cell) => key($(cell).text())).get();
+    return ["常駐ツム", "期間限定のツム", "プレミアムBOX+のツム"].every(name => headings.includes(name));
+  }).first();
+  const rows: Claim[] = [];
+  let category: Category = "unknown";
+  table.find("tr").each((_, tr) => {
+    const cells = $(tr).children("td,th");
+    if (cells.length === 1 && Number(cells.first().attr("colspan")) > 1) {
+      category = premiumGroups.get(key(cells.first().text())) ?? "unknown";
+      return;
+    }
+    if (category === "unknown") return;
+    cells.find("a[href]").each((_, anchor) => {
+      const detail = sameSiteLink($(anchor).attr("href"), page);
+      if (!detail || !/^\/\d+\.html$/.test(new URL(detail).pathname)) return;
+      const path = new URL(detail).pathname;
+      const name = guideNames[path] ?? clean($(anchor).text());
+      if (!validName(name)) return;
+      rows.push({ ...makeClaim(source, page, name, new Map(), detail, "availability"),
+        category: category === "permanent" && retiredPremium.has(path) ? "unknown" : category });
+    });
+  });
+  if (["permanent", "limited", "plus"].some(category => !rows.some(row => row.category === category))) return [];
+  return rows;
+}
+
+function monthlyBox($: CheerioAPI, source: Source, page: URL, scope: string) {
+  if (page.pathname === "/") {
+    const links = new Set<string>();
+    $("a[href]").each((_, node) => {
+      if (!/^\d{4}年\d{1,2}月最新情報まとめ$/.test(key($(node).text()))) return;
+      const link = sameSiteLink($(node).attr("href"), page);
+      if (link && /^\/\d+\.html$/.test(new URL(link).pathname)) links.add(link);
+    });
+    return { claims: [], links: Array.from(links).slice(0, 2) };
+  }
+  const claims: Claim[] = [];
+  $(scope).find("table").each((_, table) => {
+    let name = "", date: string | null = null;
+    $(table).find("tr").each((_, tr) => {
+      const lines = $(tr).clone().find("br").replaceWith("\n").end().text().split("\n").map(clean).filter(Boolean);
+      const heading = /^新ツム\d+[:：](.+)$/.exec(lines[0] ?? "");
+      if (heading) { name = clean(heading[1]); date = null; return; }
+      if ($(tr).children("th").length) { name = ""; return; }
+      if (!validName(name)) return;
+      const start = lines.find(line => /^追加日[:：]/.test(line));
+      if (start) date = parseDate(start.replace(/^追加日[:：]/, ""));
+      const method = lines.find(line => /^入手方法[:：]/.test(line))?.normalize("NFKC").replace(/^入手方法:/, "").trim();
+      if (!method || !date) return;
+      const category: Category = /^プレミアムBOX\+/i.test(method) ? "plus" :
+        /^プレミアムBOX\/常駐/i.test(method) ? "permanent" :
+        /^プレミアムBOX\/期間限定/i.test(method) ? "limited" :
+        /^(?:キャンペーン|イベント|ログイン).*報酬/.test(method) ? "reward" : "unknown";
+      const detail = sameSiteLink($(tr).find("a[href]").first().attr("href"), page);
+      claims.push({ ...makeClaim(source, page, name, new Map(), detail, "debut"), date, category });
+      name = "";
+    });
+  });
+  return { claims, links: [] };
 }
 
 function officialBlocks($: CheerioAPI, source: Source, page: URL, scope: string) {
@@ -350,6 +451,10 @@ export function parsePage(html: string, page: URL, source: Source) {
   $("script,style,nav,footer,aside,template").remove();
   const scope = source.root || "body";
   if (source.adapter === "happiness-guide") return { claims: happinessBox($, source, page, scope), links: [] };
+  if (source.adapter === "monthly-guide") return monthlyBox($, source, page, scope);
+  if (source.adapter === "premium-guide") return {
+    claims: source.kind === "index" ? premiumBox($, source, page, scope) : guideDetail($, source, page, scope), links: [],
+  };
   if (source.adapter === "jp-catalog") return {
     claims: source.kind === "index" ? japaneseIndex($, source, page, scope) : japaneseDetail($, source, page, scope),
     links: [],

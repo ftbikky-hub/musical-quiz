@@ -117,6 +117,7 @@ async function setup(db, defaults) {
     alter default privileges in schema public grant execute on functions to anon,authenticated,service_role;`);
   await db.exec(migration);
   await db.exec(nativeMigration);
+  await db.exec(await readFile(new URL("../supabase/migrations/20261228080600_tsum_box_reclassification.sql", import.meta.url), "utf8"));
   await db.query("insert into tsum_private.owners values ($1),($2)", [owner, second]);
 }
 
@@ -149,6 +150,8 @@ for (const defaults of [false, true]) test(`Tsum migration, transactional operat
         has_function_privilege($1,'public.tsum_import(uuid,text,jsonb,boolean)','execute') as import`, [role]);
       assert.equal(acl.save, role === "authenticated");
       assert.equal(acl.import, role !== "anon");
+      const { rows: [nativeAcl] } = await db.query("select has_function_privilege($1,'public.tsum_native_reclassify(uuid,text,jsonb)','execute') as apply", [role]);
+      assert.equal(nativeAcl.apply, role === "service_role");
     }
     const first = row("example", "育成テスト", { aliases: ["別名テスト"] });
     const pending = row("pending", "未確定テスト", { category: "unknown", steps: null, display_rule: null });
@@ -239,6 +242,20 @@ for (const defaults of [false, true]) test(`Tsum migration, transactional operat
       const aliasCollision = row("alias-collision", "べつめいテスト", { aliases: [first.name] });
       const aliasNameCollision = row("alias-name-collision", "別名てすと");
       assert.equal((await call(db, "tsum_import", [randomUUID(), first.source_url, [aliasCollision, aliasNameCollision], false])).held, 2);
+      const saved = (await call(db, "tsum_native_master")).rows.find(entry => entry.id === first.id);
+      const withdrawal = { ...saved, category: "limited", categoryChangeFrom: "permanent",
+        trace: { skillMax: 6, proofs: [{ event: "withdrawal", category: "limited", publisher: "tsum-guide-jp",
+          url: "https://xn--bdka7fb.jp/998.html" }], conflicts: [] } };
+      const rejected = await call(db, "tsum_native_reclassify", [randomUUID(), "invalid evidence", [
+        { ...withdrawal, trace: { ...withdrawal.trace, proofs: [] } },
+      ]]);
+      assert.equal(rejected.held, 1);
+      const evidenceRun = randomUUID();
+      assert.equal((await call(db, "tsum_native_reclassify", [evidenceRun, "withdrawal", [withdrawal]])).changed, 1);
+      assert.equal((await call(db, "tsum_native_reclassify", [evidenceRun, "withdrawal", [withdrawal]])).changed, 1);
+      const reclassified = (await call(db, "tsum_native_master")).rows.find(entry => entry.id === first.id);
+      assert.equal(reclassified.category, "limited");
+      assert.deepEqual(reclassified.steps, first.steps);
       await call(db, "tsum_sync_failure", [randomUUID(), first.source_url, "取得失敗の検証"]);
     });
     await as(db, "authenticated", owner, async () => {

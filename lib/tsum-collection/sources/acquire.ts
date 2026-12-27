@@ -39,7 +39,7 @@ export function parseSourcePolicy(input: string | undefined): SourcePolicy {
     if (entry.authority === "official" && entry.publisher !== "line-disney") {
       throw new Error("LINE GAME・LINEヤフー・ディズニー公式の情報源には共通の発行元ID line-disney を使用してください。");
     }
-    if (entry.adapter != null && !["jp-catalog", "skill-guide", "line-news", "happiness-guide"].includes(String(entry.adapter))) {
+    if (entry.adapter != null && !["jp-catalog", "skill-guide", "line-news", "happiness-guide", "premium-guide", "monthly-guide"].includes(String(entry.adapter))) {
       throw new Error("取得元アダプターを確認してください。");
     }
     if (entry.enabled === false) { ids.add(entry.id); continue; }
@@ -54,6 +54,10 @@ export function parseSourcePolicy(input: string | undefined): SourcePolicy {
     if (entry.root != null && !text(entry.root, 150)) throw new Error("本文の指定を確認してください。");
     if (entry.minRows != null && (!Number.isInteger(entry.minRows) || Number(entry.minRows) < 1 || Number(entry.minRows) > 2500)) {
       throw new Error("一覧に期待する最低件数を確認してください。");
+    }
+    if (entry.extraDetails !== undefined && (entry.adapter !== "premium-guide" || !Array.isArray(entry.extraDetails) ||
+      entry.extraDetails.length > 6 || entry.extraDetails.some(path => typeof path !== "string" || !/^\/\d+\.html$/.test(path)))) {
+      throw new Error("分類一覧の個別補足ページを確認してください。");
     }
     for (const [value, maximum] of [[entry.detailLimit, 800], [entry.archivePages, 50]] as const) {
       if (value !== undefined && (!Number.isInteger(value) || Number(value) < 0 || Number(value) > maximum)) {
@@ -165,7 +169,8 @@ export function makeFetcher(request: typeof fetch = fetch, pause: (ms: number) =
 }
 
 export async function acquireSource(source: Source, fetcher: ReturnType<typeof makeFetcher>,
-  options: { limit: number; knownName: (name: string) => boolean; knownDetail: (claim: Claim) => boolean }) {
+  options: { limit: number; knownName: (name: string) => boolean; knownDetail: (claim: Claim) => boolean;
+    detailPriority?: (claim: Claim) => number }) {
   const result: SourceResult = { id: source.id, status: "ok", pages: 0, count: 0, messages: [] };
   const claims: Claim[] = [];
   const origin = new URL(source.url);
@@ -203,9 +208,11 @@ export async function acquireSource(source: Source, fetcher: ReturnType<typeof m
         }
       }
     }
+    const pendingDetails = (rows: Claim[]) => rows.filter(row => row.detail && (!options.knownName(row.name) || !options.knownDetail(row)))
+      .sort((a, b) => (options.detailPriority?.(b) ?? 0) - (options.detailPriority?.(a) ?? 0));
+    const supplements = (source.extraDetails ?? []).map(path => new URL(path, origin).href);
     const links = feed ? parsed.links.slice(0, cap) :
-      Array.from(new Set(parsed.claims.filter(row => row.detail && (!options.knownName(row.name) || !options.knownDetail(row)))
-        .map(row => row.detail!))).slice(0, cap);
+      Array.from(new Set([...supplements, ...pendingDetails(parsed.claims).map(row => row.detail!)])).slice(0, cap);
     for (const link of links) {
       // Feed entries and detail pages always stay on the configured origin.
       const url = new URL(link);
@@ -218,6 +225,20 @@ export async function acquireSource(source: Source, fetcher: ReturnType<typeof m
         result.status = "partial";
         if (result.messages.length < 10) result.messages.push(`${url.pathname}: ${error instanceof Error ? error.message : "取得に失敗しました。"}`);
         if (error instanceof SourceBlocked) break;
+      }
+    }
+    if (source.adapter === "monthly-guide") {
+      for (const link of new Set(pendingDetails(claims).map(row => row.detail!))) {
+        if (result.pages >= cap + 1) break;
+        try {
+          const url = new URL(link);
+          const detail = parsePage(await get(url), url, { ...source, adapter: "skill-guide", kind: "detail", root: ".entry-content" });
+          claims.push(...detail.claims);
+        } catch (error) {
+          result.status = "partial";
+          result.messages.push(`${new URL(link).pathname}: ${error instanceof Error ? error.message : "取得に失敗しました。"}`);
+          if (error instanceof SourceBlocked) break;
+        }
       }
     }
     if (feed && !claims.length && links.length > 0 && result.status === "ok") {

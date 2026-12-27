@@ -86,6 +86,29 @@ test("acquisition denies blocked URLs and incomplete indexes, and returns status
   assert.throws(() => parseSourcePolicy(JSON.stringify({ sources: [{ ...site, review: null }] })), /利用条件/);
 });
 
+test("ordinary premium residents, discontinued residents and BOX+ are classified separately", () => {
+  const premium = { ...guide, adapter: "premium-guide" };
+  const roster = `<main><table>
+    <tr><td colspan="2">常駐ツム</td></tr><tr><td><a href="/998.html">ジャック</a></td>
+    <td><a href="/1.html">通常のツム</a></td></tr>
+    <tr><td colspan="2">期間限定のツム</td></tr><tr><td><a href="/2.html">限定のツム</a></td></tr>
+    <tr><td colspan="2">プレミアムBOX＋のツム</td></tr><tr><td><a href="/3.html">ツム＋</a></td></tr>
+  </table></main>`;
+  const claims = parsePage(roster, new URL(premium.url), premium).claims;
+  assert.deepEqual(claims.map(row => row.category), ["unknown", "permanent", "limited", "plus"]);
+  const retired = `<main><h1 class="entry-title">ツムツム ジャックの評価</h1>
+    <p>ジャックはプレミアムBOXから出現する常駐ツムです。しかし、2016年2月以降、出なくなってしまいました。</p>
+    <table><tr><td>2017年10月</td><td>ピックアップガチャ ※復活登場</td></tr></table></main>`;
+  const details = parsePage(retired, new URL("/998.html", premium.url), { ...premium, kind: "detail" }).claims;
+  const original = { id: "jack", name: "ジャック", aliases: [], category: "permanent", steps: [2, 3], release_date: null };
+  const result = reconcile([...claims, ...details], [original], [], "daily");
+  assert.equal(result.updates.length, 1);
+  assert.equal(result.updates[0].category, "limited");
+  assert.equal(result.updates[0].categoryChangeFrom, "permanent");
+  assert.deepEqual(result.updates[0].steps, original.steps);
+  assert.equal(result.updates[0].release_date, null);
+});
+
 test("licensed-image processing produces bounded content-addressable WebP input", async () => {
   const png = await sharp({ create: { width: 320, height: 240, channels: 4, background: "#aaddaa" } }).png().toBuffer();
   const webp = await thumbnail(png);

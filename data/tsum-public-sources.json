@@ -65,6 +65,53 @@
       }
     },
     {
+      "id": "premium-box-categories",
+      "url": "https://xn--bdka7fb.jp/premiumbox",
+      "kind": "index",
+      "adapter": "premium-guide",
+      "minRows": 700,
+      "detailLimit": 45,
+      "extraDetails": ["/92371.html", "/92373.html", "/183974.html", "/202710.html"],
+      "publisher": "tsum-guide-jp",
+      "authority": "reference",
+      "root": ".entry-content",
+      "review": {
+        "terms": "https://xn--bdka7fb.jp/privacy-policy",
+        "basis": "公開資料の入手区分、日付、必要体数などの個別事実と出典URLを照合する。画像・本文・表や構成は複製・再掲載しない。robots.txt と取得条件を確認。",
+        "checked": "2026-12-28"
+      }
+    },
+    {
+      "id": "premium-jim-hawkins",
+      "url": "https://xn--bdka7fb.jp/202713.html",
+      "kind": "detail",
+      "adapter": "skill-guide",
+      "detailLimit": 0,
+      "publisher": "tsum-guide-jp",
+      "authority": "reference",
+      "root": ".entry-content",
+      "review": {
+        "terms": "https://xn--bdka7fb.jp/privacy-policy",
+        "basis": "公開資料の入手区分、日付、必要体数などの個別事実と出典URLを照合する。画像・本文・表や構成は複製・再掲載しない。robots.txt と取得条件を確認。",
+        "checked": "2026-12-28"
+      }
+    },
+    {
+      "id": "latest-box-announcements",
+      "url": "https://xn--bdka7fb.jp/",
+      "kind": "announcements",
+      "adapter": "monthly-guide",
+      "detailLimit": 10,
+      "publisher": "tsum-guide-jp",
+      "authority": "reference",
+      "root": ".entry-content",
+      "review": {
+        "terms": "https://xn--bdka7fb.jp/privacy-policy",
+        "basis": "公開資料の入手区分、日付、必要体数などの個別事実と出典URLを照合する。画像・本文・表や構成は複製・再掲載しない。robots.txt と取得条件を確認。",
+        "checked": "2026-12-28"
+      }
+    },
+    {
       "id": "line-game-official-feed",
       "publisher": "line-disney",
       "url": "https://linegame-official.blog.jp/index.rdf",
