@@ -26,25 +26,56 @@ jobs:
           python-version: '3.12'
       - run: pip install PyMuPDF==1.26.6 scipy==1.16.3
       - run: python scripts/review-remaining-six.py
-      - run: python scripts/remaining-ariake-seats.py
-        continue-on-error: true
-      - run: python scripts/remaining-mtg-seats.py
-        continue-on-error: true
-      - run: python scripts/extract-sea-seats.py
-        continue-on-error: true
-      - run: python scripts/remaining-sea-labels.py
-        continue-on-error: true
-      - run: python scripts/remaining-kaat-seats.py
-        continue-on-error: true
-      - run: python scripts/remaining-canal-seats.py
-        continue-on-error: true
-      - run: python scripts/extract-kyoto-seats.py
-        continue-on-error: true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: remaining-six-official-source-review
           path: seat-research/
+
+
+  extract:
+    name: Seat extraction (${{ matrix.file }})
+    needs: review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - file: 40260057_2.pdf
+            script: remaining-ariake-seats.py
+            candidate: ariake-candidate.json
+          - file: 09180079.pdf
+            script: remaining-kaat-seats.py
+            candidate: kaat-candidate.json
+          - file: 09770019.pdf
+            script: remaining-mtg-seats.py
+            candidate: mtg-candidate.json
+          - file: 09050077.pdf
+            script: remaining-sea-labels.py
+            candidate: sea-candidate.json
+          - file: 09780085.pdf
+            script: extract-kyoto-seats.py
+            candidate: kyoto-candidate.json
+          - file: 35030025.pdf
+            script: remaining-canal-seats.py
+            candidate: canal-candidate.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: remaining-six-official-source-review
+          path: seat-research
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install PyMuPDF==1.26.6 scipy==1.16.3
+      - run: python 'scripts/${{ matrix.script }}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seat-candidate-${{ matrix.file }}
+          path: seat-research/*candidate.json
 
   source-svg:
     name: Official source SVG (${{ matrix.file }})

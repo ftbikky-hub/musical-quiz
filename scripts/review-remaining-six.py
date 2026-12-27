@@ -4,7 +4,7 @@ import fitz
 root=Path("seat-research");root.mkdir(exist_ok=True)
 sources=json.loads(Path("lib/theater-seats/official-sources.json").read_text())
 layouts=json.loads(Path("lib/theater-seats/official-layouts.json").read_text())
-wanted=[s for s in sources if not any(l["sourceUrl"]==s["url"] for l in layouts)]
+wanted=[s for s in sources if s["file"] in ["40260057_2.pdf","09180079.pdf","09770019.pdf","09050077.pdf","09780085.pdf","35030025.pdf"]]
 agent="TheatreNotesSeatResearch/1.0"
 def read(url):
  req=urllib.request.Request(url,headers={"User-Agent":agent})
