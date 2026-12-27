@@ -19,6 +19,7 @@ jobs:
       - run: python scripts/review-remaining-six.py
       - run: python scripts/extract-ariake-seats.py
       - run: python scripts/extract-mtg-seats.py
+      - run: python scripts/extract-sea-seats.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

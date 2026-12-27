@@ -54,6 +54,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   numeric_codes={chr(0xf6b1+i) for i in range(10)}
   if not numeric_codes.issubset(codes):raise RuntimeError(f"Missing calibrated digits: {sorted(codes)}")
   digits={str(i):str(i) for i in range(10)}
+  digits.update({chr(0xff10+i):str(i) for i in range(10)})
   digits.update({chr(0xf6b1+i):str(i) for i in range(10)})
   def decode(s):return "".join(digits.get(c,c) for c in s)
   polygons=[]
