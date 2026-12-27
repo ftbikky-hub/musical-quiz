@@ -58,7 +58,12 @@ const api=http.createServer(async(req,res)=>{
 });
 await new Promise(resolve=>api.listen(54329,"127.0.0.1",resolve));
 const {execFileSync}=await import("node:child_process");execFileSync(process.execPath,["scripts/prepare-ocr-assets.mjs"]);
-const child=spawn(process.execPath,["node_modules/next/dist/bin/next","dev","--webpack","--hostname","127.0.0.1","--port","3000"],{env:{...process.env,NEXT_PUBLIC_SUPABASE_URL:"http://127.0.0.1:54329",NEXT_PUBLIC_SUPABASE_ANON_KEY:"fixture-anon",SUPABASE_SERVICE_ROLE_KEY:"fixture-admin"},stdio:["ignore","pipe","pipe"]});
+const nextEnv={...process.env,NEXT_PUBLIC_SUPABASE_URL:"http://127.0.0.1:54329",NEXT_PUBLIC_SUPABASE_ANON_KEY:"fixture-anon",SUPABASE_SERVICE_ROLE_KEY:"fixture-admin"};
+await new Promise((resolve,reject)=>{
+ const build=spawn(process.execPath,["node_modules/next/dist/bin/next","build","--webpack"],{env:nextEnv,stdio:"inherit"});
+ build.on("error",reject);build.on("exit",code=>code===0?resolve():reject(new Error("Production fixture build failed: "+code)));
+});
+const child=spawn(process.execPath,["node_modules/next/dist/bin/next","start","--hostname","127.0.0.1","--port","3000"],{env:nextEnv,stdio:["ignore","pipe","pipe"]});
 child.stdout.on("data",chunk=>process.stdout.write(chunk));child.stderr.on("data",chunk=>process.stderr.write(chunk));
 let browser;
 try{
