@@ -28,7 +28,7 @@ for source in wanted:
  pix=page.get_pixmap(matrix=fitz.Matrix(1.5,1.5),alpha=False)
  print("SIX_PREVIEW "+source["file"]+" "+base64.b64encode(pix.tobytes("jpeg",jpg_quality=85)).decode(),flush=True)
  if source["file"]=="09180079.pdf":
-  for name,rect in [("kaat-front",(180,50,410,150)),("kaat-side",(170,75,215,300))]:
+  for name,rect in [("kaat-front",(180,50,410,150)),("kaat-side",(170,75,215,300)),("kaat-top",(170,35,430,100)),("kaat-lower",(170,235,435,330))]:
    crop=page.get_pixmap(matrix=fitz.Matrix(8,8),clip=fitz.Rect(*rect),alpha=False)
    print("DETAIL_PREVIEW "+name+" "+base64.b64encode(crop.tobytes("jpeg",jpg_quality=92)).decode(),flush=True)
  if source["file"]=="09180079.pdf":

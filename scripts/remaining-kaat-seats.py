@@ -110,7 +110,16 @@ for d in drawings:
 def within(point,poly):
  signs=[(poly[(i+1)%4][0]-poly[i][0])*(point[1]-poly[i][1])-(poly[(i+1)%4][1]-poly[i][1])*(point[0]-poly[i][0]) for i in range(4)]
  return all(v>=-.1 for v in signs) or all(v<=.1 for v in signs)
-ink=[d for d in drawings if d["fill"] is not None and max(d["fill"])<.4 and .3<min(d["rect"].width,d["rect"].height)<4 and max(d["rect"].width,d["rect"].height)<6]
+ink=[]
+for d in drawings:
+ r=d["rect"]
+ if d["fill"] is None or max(d["fill"])>=.4 or not(.3<min(r.width,r.height)<4 and max(r.width,r.height)<6):continue
+ g=glyph(d["items"])
+ if g is None:continue
+ b=boundary(g)
+ if sum(min(gray(p.real+dx,p.imag+dy) for dx in (-.12,0,.12) for dy in (-.12,0,.12))<180 for p in b)<len(b)*.4:continue
+ if any(abs(r.x0-q["rect"].x0)<.1 and abs(r.y0-q["rect"].y0)<.1 and abs(r.width-q["rect"].width)<.1 and abs(r.height-q["rect"].height)<.1 for q in ink):continue
+ ink.append(d)
 unknown=[]
 for c in chairs:
  angle=-math.atan(c["slope"])
@@ -155,7 +164,9 @@ for floor in (1,2,3):
    row=direction+("2" if outer else "1")
    seats.append({"floor":str(floor),"row":row,"number":c["number"],"block":row,"points":c["points"],"path":c["path"],"kind":"standing" if floor>1 and outer else "seat"})
 keys=[(s["floor"],s["row"],s["number"]) for s in seats]
-if len(keys)!=len(set(keys)):raise RuntimeError("Duplicate KAAT identity")
+duplicates={str(k):[s for s in seats if (s["floor"],s["row"],s["number"])==k] for k,v in collections.Counter(keys).items() if v>1}
+print("KAAT_DUPLICATES "+json.dumps(duplicates),flush=True)
+if duplicates:raise RuntimeError("Duplicate KAAT identity")
 result={"source":source,"viewBox":list(page.rect),"seats":seats,"unavailableSeats":[],"unknown":unknown}
 Path("seat-research/kaat-candidate.json").write_text(json.dumps(result))
 print("KAAT_RESEARCH_CANDIDATE "+json.dumps(result),flush=True)
