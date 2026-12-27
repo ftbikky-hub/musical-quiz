@@ -139,6 +139,9 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
       if floor==1 and row<=12 and block!=1 and int(s["number"])<=2:continue # wheelchair bay labels
       output.append({"floor":str(floor),"row":str(row),"number":s["number"],"block":str(block+1),"points":[[round(x,3),round(y,3)] for x,y in s["points"]],"path":s["path"]})
   keys=[(s["floor"],s["row"],s["number"]) for s in output]
-  if len(set(keys))!=len(keys):raise RuntimeError("Duplicate source identities")
+  if len(set(keys))!=len(keys):
+   duplicates={k:v for k,v in collections.Counter(keys).items() if v>1}
+   print("ARIAKE_DUPLICATE_REVIEW "+json.dumps([s for s in output if (s["floor"],s["row"],s["number"]) in duplicates]),flush=True)
+   raise RuntimeError("Duplicate source identities")
   print("ARIAKE_RESEARCH_CANDIDATE "+json.dumps({"source":source,"viewBox":list(page.rect),"seats":output,"unassigned":ambiguous},ensure_ascii=False),flush=True)
  except Exception as exc:print("ARIAKE_RESEARCH_UNRESOLVED "+json.dumps({"reason":str(exc)}),flush=True)
