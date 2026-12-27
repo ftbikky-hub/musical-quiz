@@ -39,7 +39,7 @@ export function parseSourcePolicy(input: string | undefined): SourcePolicy {
     if (entry.authority === "official" && entry.publisher !== "line-disney") {
       throw new Error("LINE GAME・LINEヤフー・ディズニー公式の情報源には共通の発行元ID line-disney を使用してください。");
     }
-    if (entry.adapter != null && !["jp-catalog", "skill-guide", "line-news"].includes(String(entry.adapter))) {
+    if (entry.adapter != null && !["jp-catalog", "skill-guide", "line-news", "happiness-guide"].includes(String(entry.adapter))) {
       throw new Error("取得元アダプターを確認してください。");
     }
     if (entry.enabled === false) { ids.add(entry.id); continue; }

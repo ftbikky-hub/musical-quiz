@@ -28,7 +28,7 @@
 確認済みの事実と出典URLを保存する。記事本文・画像・表の構成は掲載しない。ボイスの有無だけが期間限定の常駐ツムと、ツムそのものが限定の場合を混同しない。画像は再掲載とサムネイルの作成が認められたものに限って、160pxのWebPを生成して専用バケットに保存する。URLは内容ハッシュで固定し、キャッシュは最長1年、表示は遅延読み込みを使用する。現在、確認した公開サイトにはゲーム画像の再掲載許諾を確認できる表示がなく、当該画像を取り込んでいない。一覧は画像未確認の行でも名称で利用できる。
 
 - [日本版の索引](https://www.tsumtsum.app/tsum/) ／ [運営方針と権利表示](https://www.tsumtsum.app/about/)
-- [歴史的な育成必要数](https://xn--bdka7fb.jp/4139.html) ／ [権利表示](https://xn--bdka7fb.jp/privacy-policy)
+- [歴史的な育成必要数](https://xn--bdka7fb.jp/4139.html) ／ [ハピネスBOXの対象](https://xn--bdka7fb.jp/happinesstsum) ／ [ハピネスツムの初登場日](https://xn--bdka7fb.jp/2077.html) ／ [権利表示](https://xn--bdka7fb.jp/privacy-policy)
 - [LINE GAME公式RSS](https://linegame-official.blog.jp/index.rdf) ／ [日本版公式告知アーカイブ](https://linegame-official.blog.jp/archives/cat_1272129.html) ／ [ゲーム利用規約](https://terms2.line.me/LGTMTM_term/sp?lang=ja)
 
 ## 自動取得・再実行

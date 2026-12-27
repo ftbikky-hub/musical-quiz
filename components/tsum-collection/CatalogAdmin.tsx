@@ -238,7 +238,7 @@ export function CatalogAdmin({ catalog, account, busy, save, refresh }: {
         {" ／ "}画像登録 {numberLabel(catalog.rows.filter(row => row.image_url).length)} 種</p>
       <ul className={styles.goalList}>{matches.slice((boundedPage - 1) * 36, boundedPage * 36).map(row => <li key={row.id}>
         <strong>{row.name}</strong><span>{categories[row.category]}</span><span>{row.release_date ?? "登場日確認待ち"}</span>
-        <span>{maxCopies(row.steps) ?? "—"} 体</span><span>SL上限 {traces.get(row.id)?.skill_max ?? (row.steps === null ? "—" : row.steps.length + 1)}</span>
+        <span>{maxCopies(row.steps) ?? "—"} 体</span><span>SL上限 {(row.steps === null ? traces.get(row.id)?.skill_max ?? "—" : row.steps.length + 1)}</span>
         {traces.get(row.id)?.last_return && <span>直近の確認済み復活 {traces.get(row.id)?.last_return}</span>}<a href={row.source_url} target="_blank" rel="noreferrer">出典 ↗</a>
       </li>)}</ul>
       {matches.length > 36 && <div className={styles.pagination}><button disabled={boundedPage <= 1} onClick={() => setPage(boundedPage - 1)}>前へ</button>

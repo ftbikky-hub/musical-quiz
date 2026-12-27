@@ -33,6 +33,38 @@
       }
     },
     {
+      "id": "happiness-box-members",
+      "publisher": "tsum-guide-jp",
+      "url": "https://xn--bdka7fb.jp/happinesstsum",
+      "kind": "index",
+      "adapter": "happiness-guide",
+      "authority": "reference",
+      "root": ".entry-content",
+      "minRows": 14,
+      "detailLimit": 0,
+      "review": {
+        "terms": "https://xn--bdka7fb.jp/privacy-policy",
+        "basis": "公開資料を照合の根拠に使用する。名前・個数などの検証対象の個別事実と出典URLに限定し、サイトの画像、文章、HTML表、構成その他の表現を複製・再掲載しない。2026年6月の更新終了注記を確認。",
+        "checked": "2026-12-27"
+      }
+    },
+    {
+      "id": "happiness-first-release",
+      "publisher": "tsum-guide-jp",
+      "url": "https://xn--bdka7fb.jp/2077.html",
+      "kind": "index",
+      "adapter": "happiness-guide",
+      "authority": "reference",
+      "root": ".entry-content",
+      "minRows": 14,
+      "detailLimit": 0,
+      "review": {
+        "terms": "https://xn--bdka7fb.jp/privacy-policy",
+        "basis": "公開資料を照合の根拠に使用する。名前・個数などの検証対象の個別事実と出典URLに限定し、サイトの画像、文章、HTML表、構成その他の表現を複製・再掲載しない。2026年6月の更新終了注記を確認。",
+        "checked": "2026-12-27"
+      }
+    },
+    {
       "id": "line-game-official-feed",
       "publisher": "line-disney",
       "url": "https://linegame-official.blog.jp/index.rdf",

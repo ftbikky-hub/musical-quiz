@@ -14,7 +14,7 @@ export type Source = {
   bootstrapOnly?: boolean;
   detailLimit?: number;
   archivePages?: number;
-  adapter?: "jp-catalog" | "skill-guide" | "line-news";
+  adapter?: "jp-catalog" | "skill-guide" | "line-news" | "happiness-guide";
 };
 
 export type Claim = {

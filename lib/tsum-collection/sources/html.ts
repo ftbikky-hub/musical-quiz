@@ -305,10 +305,51 @@ function officialBlocks($: CheerioAPI, source: Source, page: URL, scope: string)
   return claims;
 }
 
+function happinessBox($: CheerioAPI, source: Source, page: URL, scope: string) {
+  const rows: Claim[] = [];
+  if (page.pathname === "/2077.html") {
+    const table = $(scope).find("table").filter((_, node) => {
+      const headers = $(node).find("tr").first().children().map((_, cell) => key($(cell).text())).get();
+      return headers[0] === "順位" && headers[1] === "ツム(キャラクター)";
+    }).first();
+    table.find("tr").slice(1).each((_, line) => {
+      const cell = $(line).children("th,td").eq(1);
+      const name = clean(cell.find("a[href]").first().text());
+      const info = clean(cell.text()).normalize("NFKC");
+      const released = /\((\d{4}\.\d{2}\.\d{2})追加(?:[/)]|$)/.exec(info)?.[1];
+      if (validName(name)) rows.push({ ...makeClaim(source, page, name, new Map(), null),
+        date: released ? parseDate(released) : null,
+        category: /イベントクリア報酬/.test(info) ? "reward" : "unknown",
+      });
+    });
+    return rows;
+  }
+  let inBox = false;
+  $(scope).find("table tr").each((_, line) => {
+    const cells = $(line).children("th,td");
+    const label = key(cells.first().text());
+    const heading = cells.length === 1 && (cells.first().is("th") || Number(cells.first().attr("colspan") ?? 1) > 1);
+    if (heading) inBox = label === "ハピネスBOXのツム";
+    if (heading || !inBox || !cells.length) return;
+    cells.each((_, cell) => {
+      const link = $(cell).find("a[href]").first();
+      const name = clean(link.text());
+      if (!validName(name)) return;
+      rows.push({ ...makeClaim(source, page, name, new Map(), null), category: "happiness" });
+      // Source table 「ハピネスツムのスキルレベルに応じた必要なツム数と総ツム数一覧」:
+      // +2, +4, plus the first copy. This applies to the explicitly listed BOX members.
+      rows.push({ ...makeClaim(source, new URL("https://xn--bdka7fb.jp/4139.html"), name, new Map(), null),
+        source: "historical-skill-counts", level: 3, steps: [2, 4] });
+    });
+  });
+  return rows;
+}
+
 export function parsePage(html: string, page: URL, source: Source) {
   const $ = load(html);
   $("script,style,nav,footer,aside,template").remove();
   const scope = source.root || "body";
+  if (source.adapter === "happiness-guide") return { claims: happinessBox($, source, page, scope), links: [] };
   if (source.adapter === "jp-catalog") return {
     claims: source.kind === "index" ? japaneseIndex($, source, page, scope) : japaneseDetail($, source, page, scope),
     links: [],
