@@ -1,7 +1,7 @@
-def dark_masks(page):
+def filled_masks(page,white=False):
  masks=[]
  for d in page.get_drawings():
-  if d["fill"] is None or max(d["fill"])>.3:continue
+  if d["fill"] is None or (min(d["fill"])<.95 if white else max(d["fill"])>.3):continue
   p=[]
   for item in d["items"]:
    if item[0]=="re":
@@ -27,3 +27,6 @@ def covered(point,masks):
    if (a[1]>y)!=(b[1]>y) and x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]:inside=not inside
   if inside:return True
  return False
+
+def dark_masks(page):return filled_masks(page)
+def white_masks(page):return filled_masks(page,True)

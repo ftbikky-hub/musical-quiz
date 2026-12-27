@@ -1,9 +1,9 @@
 import fitz,json,math,statistics,unicodedata,collections
 from pathlib import Path
-from remaining_masks import dark_masks,covered
+from remaining_masks import dark_masks,white_masks,covered
 source=next(s for s in json.loads(Path("seat-research/index.json").read_text()) if s["file"]=="09050077.pdf")
 page=fitz.open("seat-research/"+source["file"])[0]
-masks=dark_masks(page)
+masks=dark_masks(page);erasures=white_masks(page)
 digits={chr(0xf6b1+i):str(i) for i in range(10)}
 def decode(s):return "".join(digits.get(c,unicodedata.normalize("NFKC",c)) for c in s)
 pix=page.get_pixmap(matrix=fitz.Matrix(5,5),colorspace=fitz.csGRAY,alpha=False);pixels=pix.samples
@@ -35,7 +35,7 @@ for b in page.get_text("rawdict")["blocks"]:
     first=group[0][1]["origin"];last=group[-1][1]["origin"]
     points=[(first[0]-v[0]*size*.8-u[0],first[1]-v[1]*size*.8-u[1]),(last[0]-v[0]*size*.8+u[0]*size*.55,last[1]-v[1]*size*.8+u[1]*size*.55),(last[0]+v[0]+u[0]*size*.55,last[1]+v[1]+u[1]*size*.55),(first[0]+v[0]-u[0],first[1]+v[1]-u[1])]
     cx=sum(p[0] for p in points)/4;cy=sum(p[1] for p in points)/4
-    if covered((cx,cy),masks):continue
+    if covered((cx,cy),masks) or covered((cx,cy),erasures):continue
 
     words.append({"number":text,"origin":first,"u":u,"points":points,"size":size})
 ys=sorted(set(round(w["origin"][1],2) for w in words))
@@ -64,7 +64,7 @@ for floor in (1,2):
    scores=sorted((abs(p-sum(l["origin"][i]*v[i] for i in (0,1))-offset),l["row"]) for l in adjacent)
    if scores[0][0]>4:
     print("SEA_UNMATCHED "+json.dumps({"floor":floor,"block":block,"word":w,"scores":scores[:2]}),flush=True)
-    continue # formerly printed row under a white overlay; retained for review, not exported
+    raise RuntimeError("Unmatched source seat after explicit overlay exclusion")
    row=scores[0][1]
    if floor==1 and row=="22" and block==1 and int(w["number"])<18:continue # official rear wheelchair bay replaces seats 14–17
    actual.append((row,w["number"]))

@@ -195,7 +195,10 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    raise RuntimeError("Duplicate source identities; manual review required")
   centre=sorted(int(s["number"]) for s in seats if s["floor"]=="1" and s["row"]=="2" and s["block"]=="2")
   if centre!=list(range(14,29)):raise RuntimeError(f"First printed row calibration failed: {centre}")
-  print("MTG_EXTRACTED_SEATS "+json.dumps({"source":source,"viewBox":list(page.rect),"rowLabels":[{"floor":str(l["floor"]),"row":str(l["row"]),"x":round(l["point"][0],3),"y":round(l["point"][1],3)} for l in label],"seats":seats,"unavailableSeats":excluded},ensure_ascii=False),flush=True)
+  result={"source":source,"viewBox":list(page.rect),"rowLabels":[{"floor":str(l["floor"]),"row":str(l["row"]),"x":round(l["point"][0],3),"y":round(l["point"][1],3)} for l in label],"seats":seats,"unavailableSeats":excluded}
+  Path("seat-research/mtg-candidate.json").write_text(json.dumps(result,ensure_ascii=False))
+  print("MTG_EXTRACTED_SEATS "+json.dumps(result,ensure_ascii=False),flush=True)
   
  except Exception as exc:
   print("MTG_RESEARCH_UNRESOLVED "+json.dumps({"reason":str(exc)}),flush=True)
+  raise
