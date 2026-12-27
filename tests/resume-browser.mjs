@@ -38,7 +38,7 @@ const api=http.createServer(async(req,res)=>{
  if(url.pathname==="/rest/v1/theater_plan_tickets")result=planTickets.filter(t=>!url.searchParams.has("plan_id")||url.searchParams.get("plan_id")==="eq."+t.plan_id);
  if(url.pathname==="/rest/v1/personal_plans"){result=plans.filter(p=>(!url.searchParams.has("id")||url.searchParams.get("id")==="eq."+p.id)&&url.searchParams.get("user_id")==="eq."+p.user_id);if(req.method==="PATCH"){Object.assign(result[0]||{},body)}if(req.headers.accept?.includes("vnd.pgrst.object"))result=result[0]||null;}
  if(url.pathname==="/rest/v1/rpc/resolve_theater_catalog")result=entry(body.p_kind,body.p_name).id;
- if(url.pathname==="/rest/v1/rpc/save_theater_plan_tickets"){assert.equal(body.p_owner,user);assert.equal(body.p_plan,planId);for(const p of body.p_seats){const t={owner_id:user,plan_id:planId,kind:p.kind,work_id:frozen.id,theater_id:spring.id,performance_date:today,start_time:"13:30",layout_id:body.p_layout,...p};const i=planTickets.findIndex(t=>t.kind===p.kind);if(i<0)planTickets.push(t);else planTickets[i]=t;}result=null;}
+ if(url.pathname==="/rest/v1/rpc/save_theater_plan_tickets"){assert.equal(body.p_owner,user);assert.equal(body.p_plan,planId);for(const p of body.p_seats){const current=plans.find(x=>x.id===body.p_plan);const t={owner_id:user,plan_id:planId,kind:p.kind,work_id:entry("work",current.title).id,theater_id:entry("theater",current.venue).id,performance_date:today,start_time:"13:30",layout_id:body.p_layout,...p};const i=planTickets.findIndex(t=>t.kind===p.kind);if(i<0)planTickets.push(t);else planTickets[i]=t;}result=null;}
 
  if(url.pathname==="/rest/v1/rpc/save_theater_catalog_visit"){
   assert.equal(body.p_user_id,user);
@@ -220,6 +220,71 @@ try{
  assert.equal((await p.request.get("http://127.0.0.1:3000/api/theater-log/catalog")).status(),401);
  assert.equal((await p.request.post("http://127.0.0.1:3000/api/theater-log/import",{headers:{Origin:"http://127.0.0.1:3000"},data:{sources:["activity:"+candidates[0].id]}})).status(),401);
  assert.equal((await page.request.post("http://127.0.0.1:3000/api/theater-log/import",{headers:{Origin:"https://other.invalid"},data:{sources:["activity:"+candidates[0].id]}})).status(),403);
+
+ // Every newly verified official edition must work through the existing public map and owned plan flow.
+ const addedIds=["ariake-lionking-40260057-2","kaat-notredame-09180079","mtg-phantom-09770019","sea-aladdin-09050077","kyoto-robot-09780085","craftia-cats-35030025"];
+ const originalPlan={...plans[0]};
+ for(const id of addedIds){
+  const layout=official.find(l=>l.id===id);assert.ok(layout,id);
+  await p.goto("http://127.0.0.1:3000/theater-seats");
+  await p.getByLabel("作品・座席図の版",{exact:true}).selectOption(layout.sourceUrl.split("/").at(-1));
+  for(const floor of [...new Set(layout.seats.map(s=>s.floor))]){
+   await p.getByLabel("座席マップの階",{exact:true}).selectOption(floor);
+   const seat=layout.seats.find(s=>s.floor===floor&&s.kind!=="standing");
+   const query=seat.floor+"階"+seat.row+"列"+seat.number+"番";
+   await p.getByLabel("座席番号を検索",{exact:true}).fill(query);
+   await p.getByRole("button",{name:"座席を検索",exact:true}).click();
+   const target=p.getByRole("button",{name:query+"・座席",exact:true});
+   assert.equal(await target.getAttribute("aria-pressed"),"true",id+" searchable "+query);
+   await target.click();
+   assert.equal(await target.getAttribute("d"),seat.path||"M"+seat.points.map(q=>q.join(",")).join(" L")+" Z",id+" tap overlays the official coordinate");
+  }
+  if(id==="kyoto-robot-09780085"){
+   await p.getByLabel("座席番号を検索",{exact:true}).fill("２階２Ｇ列０番");
+   await p.getByRole("button",{name:"座席を検索",exact:true}).click();
+   assert.equal(await p.getByRole("button",{name:"2階2G列0番・座席",exact:true}).getAttribute("aria-pressed"),"true");
+  }
+  const standing=layout.seats.find(s=>s.kind==="standing");
+  if(standing){
+   await p.getByLabel("座席番号を検索",{exact:true}).fill(standing.floor+"階"+standing.row+"列"+standing.number+"番");
+   await p.getByRole("button",{name:"座席を検索",exact:true}).click();
+   await p.getByRole("button",{name:standing.floor+"階"+standing.row+"列"+standing.number+"番・立見位置",exact:true}).click();
+   await p.getByRole("heading",{name:/（立見）/}).waitFor();
+  }
+  await p.getByLabel("座席図の倍率",{exact:true}).selectOption("3");
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,id+" phone zoom stays within the map");
+  await p.screenshot({path:"artifacts/resume/iphone-"+id+".png",fullPage:true});
+  const preferred=id==="kyoto-robot-09780085"?layout.seats.filter(s=>s.floor==="2"&&s.row==="2G"&&["0","1"].includes(s.number)):layout.seats.filter(s=>s.floor==="1"&&s.kind!=="standing").slice(0,2);
+  assert.equal(preferred.length,2);
+  Object.assign(plans[0],{title:layout.work,venue:layout.theater,catalog_work_id:entry("work",layout.work).id,catalog_theater_id:entry("theater",layout.theater).id});
+  await page.goto("http://127.0.0.1:3000/theater-seats?plan="+planId);
+  await page.getByLabel("登録する座席",{exact:true}).selectOption("both");
+  for(const [index,kind] of ["self","partner"].entries()){
+   const seat=preferred[index];
+   await page.getByRole("button",{name:kind==="self"?/^私：/:/^パートナー：/}).click();
+   await page.getByLabel("座席番号を検索",{exact:true}).fill(seat.floor+"階"+seat.row+"列"+seat.number+"番");
+   await page.getByRole("button",{name:"座席を検索",exact:true}).click();
+  }
+  await page.getByLabel("この公演の座席図の版を確認しました",{exact:true}).check();
+  await page.getByRole("button",{name:"選択した座席を保存",exact:true}).click();
+  await page.getByText("座席を保存しました",{exact:true}).waitFor();
+  assert.equal(planTickets.length,2,id+" one ticket per attendee");
+  for(const [index,kind] of ["self","partner"].entries()){
+   const stored=planTickets.find(t=>t.kind===kind),seat=preferred[index];
+   assert.equal(stored.seat_number,seat.number);assert.equal(stored.seat_row,seat.row);assert.equal(stored.seat_floor,seat.floor);assert.equal(stored.layout_id,id);
+  }
+  await page.reload();
+  for(const [index,who] of ["私","パートナー"].entries()){
+   const seat=preferred[index];await page.getByLabel("座席マップの階",{exact:true}).selectOption(seat.floor);
+   await page.getByRole("button",{name:seat.floor+"階"+seat.row+"列"+seat.number+"番・登録済み（"+who+"）",exact:true}).waitFor();
+  }
+  assert.equal(plans[0].source_uid,"calendar-fixture",id+" seat saving preserves calendar provenance");
+  assert.equal(rows[0].paid_amount,10000,id+" existing payment untouched");
+  assert.equal(rows.length,savedCount,id+" selecting seats creates no attendance record");
+  console.log("OFFICIAL_EDITION_BROWSER_OK "+id+" floors="+[...new Set(layout.seats.map(s=>s.floor))].join(",")+" seats="+layout.seats.length);
+ }
+ Object.assign(plans[0],originalPlan);
+
  const missing=await page.goto("http://127.0.0.1:3000/theater-seats?plan="+other);assert.equal(missing.status(),404);
  console.log("RESUME_BROWSER_OK: desktop/iPhone layout, real form/server action, missing-auth and forged-cookie refusal");
 }finally{if(browser)await browser.close();child.kill();await new Promise(resolve=>api.close(resolve));}

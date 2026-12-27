@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/review-remaining-six.py'
+      - 'scripts/assert-official-seat-candidate.py'
+      - 'lib/theater-seats/official-layouts.json'
       - 'scripts/remaining_masks.py'
       - 'scripts/remaining-kaat-seats.py'
       - 'scripts/remaining-canal-seats.py'
@@ -71,6 +73,7 @@ jobs:
           python-version: '3.12'
       - run: pip install PyMuPDF==1.26.6 scipy==1.16.3
       - run: python 'scripts/${{ matrix.script }}'
+      - run: python scripts/assert-official-seat-candidate.py '${{ matrix.candidate }}'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
