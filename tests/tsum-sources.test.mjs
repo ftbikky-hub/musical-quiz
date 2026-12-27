@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import sharp from "sharp";
-import { parsePage, parseDate, parseFeed } from "../lib/tsum-collection/sources/html.ts";
+import { identityKey, parsePage, parseDate, parseFeed } from "../lib/tsum-collection/sources/html.ts";
 import { makeFetcher, acquireSource, parseSourcePolicy } from "../lib/tsum-collection/sources/acquire.ts";
 import { reconcile, catalogCoverage } from "../lib/tsum-collection/sources/reconcile.ts";
 import { runNativeCatalog, thumbnail } from "../lib/tsum-collection/sources/run.ts";
@@ -107,6 +107,23 @@ test("ordinary premium residents, discontinued residents and BOX+ are classified
   assert.equal(result.updates[0].categoryChangeFrom, "permanent");
   assert.deepEqual(result.updates[0].steps, original.steps);
   assert.equal(result.updates[0].release_date, null);
+  const saved = result.updates[0];
+  const outdated = { ...details[0], category: "permanent", source: "historical-skill-counts" };
+  const repeated = reconcile([...claims, outdated], [saved], [saved.trace], "daily");
+  assert.equal(repeated.updates[0].category, "limited");
+  assert.ok(!repeated.discrepancies.some(row => row.reason.includes("分類")));
+  assert.equal(identityKey("ライトニング・マックィーン＋(プラス)"), identityKey("ライトニング・マックイーン＋"));
+});
+
+test("a generic effect table does not override confirmed growth stages", () => {
+  const source = { ...site, kind: "detail" };
+  const growth = { id: "happiness", name: "検証ツム", aliases: [], category: "happiness", steps: [2, 4] };
+  const fixture = parsePage(listing, new URL(site.url), site).claims[0];
+  const built = reconcile([{ ...fixture, source: source.id, level: 6 },
+    { ...fixture, source: guide.id, level: 3, steps: [2, 4] }], [growth], [], "daily");
+  assert.deepEqual(built.updates[0].steps, [2, 4]);
+  assert.equal(built.updates[0].trace.skillMax, 3);
+  assert.deepEqual(built.discrepancies, []);
 });
 
 test("licensed-image processing produces bounded content-addressable WebP input", async () => {
