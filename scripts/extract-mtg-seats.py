@@ -188,6 +188,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   identities=[(s["floor"],s["row"],s["number"]) for s in seats]
   if len(set(identities))!=len(identities):
    duplicates={k:v for k,v in collections.Counter(identities).items() if v>1}
+   print("MTG_GLYPH_INSPECT "+json.dumps([dict(font=s["font"],size=s["size"],chars=[dict(c=c["c"],code=ord(c["c"]),bbox=c["bbox"],origin=c["origin"]) for c in s["chars"] if 495<c["origin"][0]<520 and 280<c["origin"][1]<300]) for b in page.get_text("rawdict")["blocks"] for l in b.get("lines",[]) for s in l["spans"] if any(495<c["origin"][0]<520 and 280<c["origin"][1]<300 for c in s["chars"])]),flush=True)
    print("MTG_DUPLICATE_REVIEW "+json.dumps([s for s in seats if (s["floor"],s["row"],s["number"]) in duplicates]),flush=True)
    raise RuntimeError("Duplicate source identities; manual review required")
   centre=sorted(int(s["number"]) for s in seats if s["floor"]=="1" and s["row"]=="2" and s["block"]=="2")
