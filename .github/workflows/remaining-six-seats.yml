@@ -6,6 +6,7 @@ on:
       - 'scripts/extract-ariake-seats.py'
       - 'scripts/extract-mtg-seats.py'
       - 'scripts/extract-sea-seats.py'
+      - 'scripts/extract-kyoto-seats.py'
       - '.github/workflows/remaining-six-seats.yml'
 permissions:
   contents: read
@@ -23,6 +24,7 @@ jobs:
       - run: python scripts/extract-ariake-seats.py
       - run: python scripts/extract-mtg-seats.py
       - run: python scripts/extract-sea-seats.py
+      - run: python scripts/extract-kyoto-seats.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
