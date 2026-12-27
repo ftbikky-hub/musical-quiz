@@ -46,7 +46,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   doc=fitz.open("seat-research/"+source["file"])
   import math
   autumn=True
-  seat_size=(5.0,6.1)
+  seat_size=(5.6,6.1)
   label_size=(6.8,7.2)
   page=doc[0]
   codes={c["c"] for b in page.get_text("rawdict")["blocks"] for l in b.get("lines",[]) for s in l["spans"] if seat_size[0]<s["size"]<seat_size[1] for c in s["chars"] if 0xf000<=ord(c["c"])<0xffff}
@@ -54,7 +54,6 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   numeric_codes={chr(0xf6b1+i) for i in range(10)}
   if not numeric_codes.issubset(codes):raise RuntimeError(f"Missing calibrated digits: {sorted(codes)}")
   digits={str(i):str(i) for i in range(10)}
-  digits.update({chr(0xff10+i):str(i) for i in range(10)})
   digits.update({chr(0xf6b1+i):str(i) for i in range(10)})
   def decode(s):return "".join(digits.get(c,c) for c in s)
   polygons=[]
@@ -89,11 +88,9 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
      if seat_size[0]<span["size"]<seat_size[1]:
       for char in span["chars"]:
        if char["c"] not in digits:continue
-       matches=[p for p in polygons if inside(((char["bbox"][0]+char["bbox"][2])/2,(char["bbox"][1]+char["bbox"][3])/2),p["points"])]
+       matches=[p for p in polygons if inside(char["origin"],p["points"])]
        if len(matches)==1:matches[0]["chars"].append({"text":digits[char["c"]],"origin":char["origin"],"dir":line["dir"]})
-       else:
-        unassigned.append(char)
-        if char["c"]=="４":print("MTG_FULLWIDTH_ASSIGNMENT "+json.dumps({"bbox":char["bbox"],"origin":char["origin"],"matches":[p["center"] for p in matches]}),flush=True)
+       else:unassigned.append(char)
   numbered=[]
   for poly in polygons:
    if not poly["chars"]:continue
@@ -145,7 +142,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
      offsets=[bp-min(labproj.values(),key=lambda lp:abs(bp-lp)) for bp in bandproj]
      offset=statistics.median(offsets)
      matched=[]
-     expected_block=list(range(3,22)) if floor==1 and block==2 else list(range(3,23)) if floor==1 and block==0 else list(range(2,23)) if floor==1 else list(range(1,13))
+     expected_block=list(range(3,23)) if floor==1 and block!=1 else list(range(2,23)) if floor==1 else list(range(1,13))
      for bp,band in zip(bandproj,bands):
       scores=sorted((abs(bp-lp-offset),r) for r,lp in labproj.items())
       if scores[0][0]>6 or scores[1][0]-scores[0][0]<5:raise RuntimeError(f"Ambiguous official row {floor} {block}: {scores[:2]}")
@@ -188,11 +185,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   counts=collections.Counter((s["floor"],s["row"]) for s in seats)
   print("EXTRACTION_CHECK "+json.dumps({"polygons":len(polygons),"numbered":len(numbered),"assigned":len(seats),"unknown":len(unknown),"unassignedGlyphs":len(unassigned),"unique":len(set(keys)),"floorGap":gap,"rowCounts":[[list(k),v] for k,v in sorted(counts.items())],"unknownExamples":unknown[:12]},ensure_ascii=False),flush=True)
   identities=[(s["floor"],s["row"],s["number"]) for s in seats]
-  if len(set(identities))!=len(identities):
-   duplicates={k:v for k,v in collections.Counter(identities).items() if v>1}
-   print("MTG_GLYPH_INSPECT "+json.dumps([dict(font=s["font"],size=s["size"],chars=[dict(c=c["c"],code=ord(c["c"]),bbox=c["bbox"],origin=c["origin"]) for c in s["chars"] if 495<c["origin"][0]<520 and 280<c["origin"][1]<300]) for b in page.get_text("rawdict")["blocks"] for l in b.get("lines",[]) for s in l["spans"] if any(495<c["origin"][0]<520 and 280<c["origin"][1]<300 for c in s["chars"])]),flush=True)
-   print("MTG_DUPLICATE_REVIEW "+json.dumps([s for s in seats if (s["floor"],s["row"],s["number"]) in duplicates]),flush=True)
-   raise RuntimeError("Duplicate source identities; manual review required")
+  if len(set(identities))!=len(identities):raise RuntimeError("Duplicate source identities; manual review required")
   centre=sorted(int(s["number"]) for s in seats if s["floor"]=="1" and s["row"]=="2" and s["block"]=="2")
   if centre!=list(range(14,29)):raise RuntimeError(f"First printed row calibration failed: {centre}")
   print("MTG_EXTRACTED_SEATS "+json.dumps({"source":source,"viewBox":list(page.rect),"rowLabels":[{"floor":str(l["floor"]),"row":str(l["row"]),"x":round(l["point"][0],3),"y":round(l["point"][1],3)} for l in label],"seats":seats,"unavailableSeats":excluded},ensure_ascii=False),flush=True)

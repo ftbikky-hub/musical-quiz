@@ -3,8 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/review-remaining-six.py'
-      - 'scripts/extract-ariake-seats.py'
-      - 'scripts/extract-mtg-seats.py'
+      - 'scripts/remaining-ariake-seats.py'
+      - 'scripts/remaining-mtg-seats.py'
       - 'scripts/extract-sea-seats.py'
       - 'scripts/extract-kyoto-seats.py'
       - '.github/workflows/remaining-six-seats.yml'
@@ -21,8 +21,8 @@ jobs:
           python-version: '3.12'
       - run: pip install PyMuPDF==1.26.6
       - run: python scripts/review-remaining-six.py
-      - run: python scripts/extract-ariake-seats.py
-      - run: python scripts/extract-mtg-seats.py
+      - run: python scripts/remaining-ariake-seats.py
+      - run: python scripts/remaining-mtg-seats.py
       - run: python scripts/extract-sea-seats.py
       - run: python scripts/extract-kyoto-seats.py
       - uses: actions/upload-artifact@v4

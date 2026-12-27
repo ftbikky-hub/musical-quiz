@@ -63,14 +63,6 @@ def geometry(d):
  return {"path":" ".join(path),"flat":flat,"points":points,"slope":uy/ux,"center":((d["rect"].x0+d["rect"].x1)/2,(d["rect"].y0+d["rect"].y1)/2),"area":(max(us)-min(us))*(max(vs)-min(vs)),"chars":[]}
 
 chair_geometry=geometry
-def cloud_error(g,t):
- if g["commands"]!=t["commands"]:return 1e9
- gp=g["pts"];tp=t["pts"];gc=sum(gp)/len(gp);tc=sum(tp)/len(tp)
- gr=math.sqrt(sum(abs(p-gc)**2 for p in gp)/len(gp));tr=math.sqrt(sum(abs(p-tc)**2 for p in tp)/len(tp))
- if not .65<gr/tr<1.25:return 1e9
- G=[(p-gc)/gr for p in gp];T=[(p-tc)/tr for p in tp]
- return min(max(max(min(abs(p-q*cmath.exp(1j*angle)) for q in T) for p in G),max(min(abs(p-q*cmath.exp(1j*angle)) for p in G) for q in T)) for angle in (0,-math.atan(.267),math.atan(.267),-math.atan(.268),math.atan(.268)))
-
 for source in json.loads(Path("seat-research/index.json").read_text()):
  if source["file"]!="40260057_2.pdf":continue
  try:
@@ -101,7 +93,6 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
     err,mx,my,ratio=affine(g,t)
     # 6 and 9 share an affine outline after a half turn; official text is upright.
     if err<.025 and .65<ratio<1.25 and mx.real>0 and my.imag>0 and abs(cmath.phase(mx))<.45:matches.append(char)
-   if not matches:matches=[c for c,t in templates.items() if cloud_error(g,t)<.035]
    if len(matches)==1:glyphs.append(dict(g,char=matches[0]))
   raster=page.get_pixmap(matrix=fitz.Matrix(5,5),colorspace=fitz.csGRAY,alpha=False);pixels=raster.samples
   def gray(x,y):return pixels[max(0,min(raster.height-1,round(y*5)))*raster.stride+max(0,min(raster.width-1,round(x*5)))]
@@ -111,7 +102,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    if len(drawing["items"]) not in (1,4,5,6) or not (6<drawing["rect"].width<15 and 7<drawing["rect"].height<17):continue
    g=chair_geometry(drawing)
    if not g or not 45<g["area"]<180:continue
-   if any(math.dist(p["center"],g["center"])<1 for p in polygons):continue
+   if any(math.dist(p["center"],g["center"])<.5 for p in polygons):continue
    polygons.append(g)
   def within(pt,poly):
    signs=[(poly[(i+1)%4][0]-poly[i][0])*(pt[1]-poly[i][1])-(poly[(i+1)%4][1]-poly[i][1])*(pt[0]-poly[i][0]) for i in range(4)]
@@ -148,11 +139,6 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
       if floor==1 and row<=12 and block!=1 and int(s["number"])<=2:continue # wheelchair bay labels
       output.append({"floor":str(floor),"row":str(row),"number":s["number"],"block":str(block+1),"points":[[round(x,3),round(y,3)] for x,y in s["points"]],"path":s["path"]})
   keys=[(s["floor"],s["row"],s["number"]) for s in output]
-  if len(set(keys))!=len(keys):
-   duplicates={k:v for k,v in collections.Counter(keys).items() if v>1}
-   print("ARIAKE_MISSING_GLYPH_REVIEW "+json.dumps([{"rect":list(d["rect"]),"fill":d["fill"],"commands":[i[0] for i in d["items"]]} for d in drawings if 447<d["rect"].x0<462 and 708<d["rect"].y0<723]),flush=True)
-   print("ARIAKE_GLYPH_INSPECT "+json.dumps([{"rect":list(g["rect"]),"commands":g["commands"],"matches":sorted([(error(g,t),c) for c,t in templates.items()])[:3]} for g in glyph_candidates if 457<g["rect"].x0<472 and 220<g["rect"].y0<237]),flush=True)
-   print("ARIAKE_DUPLICATE_REVIEW "+json.dumps([s for s in output if (s["floor"],s["row"],s["number"]) in duplicates]),flush=True)
-   raise RuntimeError("Duplicate source identities")
+  if len(set(keys))!=len(keys):raise RuntimeError("Duplicate source identities")
   print("ARIAKE_RESEARCH_CANDIDATE "+json.dumps({"source":source,"viewBox":list(page.rect),"seats":output,"unassigned":ambiguous},ensure_ascii=False),flush=True)
  except Exception as exc:print("ARIAKE_RESEARCH_UNRESOLVED "+json.dumps({"reason":str(exc)}),flush=True)
