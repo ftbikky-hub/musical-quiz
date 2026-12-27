@@ -183,7 +183,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
    if reason:excluded.append(dict(seat,reason=reason))
    else:visible.append(seat)
   print("VISIBILITY_CHECK "+json.dumps({"source":source["file"],"visible":len(visible),"excluded":len(excluded),"excludedBy":collections.Counter(s["reason"] for s in excluded),"examples":[{"floor":s["floor"],"row":s["row"],"number":s["number"],"reason":s["reason"]} for s in excluded[:25]]}),flush=True)
-  seats=visible
+  seats=[s for s in visible if not(s["floor"]=="1" and s["row"] in ("10","11") and s["block"]=="1" and int(s["number"])<=4)]
   keys=[(s["floor"],s["row"],s["number"]) for s in seats]
   counts=collections.Counter((s["floor"],s["row"]) for s in seats)
   print("EXTRACTION_CHECK "+json.dumps({"polygons":len(polygons),"numbered":len(numbered),"assigned":len(seats),"unknown":len(unknown),"unassignedGlyphs":len(unassigned),"unique":len(set(keys)),"floorGap":gap,"rowCounts":[[list(k),v] for k,v in sorted(counts.items())],"unknownExamples":unknown[:12]},ensure_ascii=False),flush=True)
