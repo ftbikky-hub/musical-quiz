@@ -168,7 +168,8 @@ for (const defaults of [false, true]) test(`Tsum migration, transactional operat
       assert.equal((await call(db, "tsum_catalog")).rows.length, 2);
       const plus = () => command("progress", { tsum_id: first.id, change: { type: "delta", amount: 1 } });
       const a = plus(), b = plus(), c = plus();
-      assert.equal((await save(a)).progress.example.copies, 1);
+      await assert.rejects(save({ ...a, expected_user: second }), /保存先のアカウント/);
+      assert.equal((await save({ ...a, expected_user: owner })).progress.example.copies, 1);
       assert.equal((await save(a)).progress.example.copies, 1);
       assert.equal((await save(b)).progress.example.copies, 2);
       assert.equal((await save(c)).progress.example.copies, 3);

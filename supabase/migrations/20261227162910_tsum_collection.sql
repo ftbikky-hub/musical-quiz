@@ -304,6 +304,9 @@ declare
   balance_delta bigint := 0;
 begin
   if not tsum_private.is_owner() then raise insufficient_privilege using message = '利用登録された本人のみ利用できます。'; end if;
+  if command ? 'expected_user' and command ->> 'expected_user' is distinct from uid::text then
+    raise insufficient_privilege using message = '保存先のアカウントが切り替わりました。元のアカウントでご確認ください。';
+  end if;
   if op is null or kind is null or octet_length(command::text) > 3000000 then
     raise exception '保存するデータを確認してください。' using errcode = '22023';
   end if;

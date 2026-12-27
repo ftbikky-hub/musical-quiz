@@ -121,7 +121,7 @@ export function useCollection(userId: string) {
       while (queueRef.current.length) {
         const first = queueRef.current[0];
         try {
-          const { data, error } = await supabase.rpc("tsum_save", { command: first });
+          const { data, error } = await supabase.rpc("tsum_save", { command: { ...first, expected_user: userId } });
           if (error) throw error;
           accept(data);
           updateQueue(queueRef.current.filter(item => item.id !== first.id));
@@ -131,7 +131,7 @@ export function useCollection(userId: string) {
         }
       }
     })().finally(() => { running.current = false; });
-  }, [accept, base, failed, queue, updateQueue]);
+  }, [accept, base, failed, queue, updateQueue, userId]);
 
   useEffect(() => {
     if (!queue.length) return;
@@ -162,7 +162,7 @@ export function useCollection(userId: string) {
     running.current = true;
     setBusy(true);
     try {
-      const { data, error } = await supabase.rpc("tsum_save", { command });
+      const { data, error } = await supabase.rpc("tsum_save", { command: { ...command, expected_user: userId } });
       if (error) {
         if (error.code === "40001" || error.code === "P0001") await reload();
         throw new Error(errorText(error));
