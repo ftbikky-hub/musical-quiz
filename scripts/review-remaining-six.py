@@ -39,6 +39,8 @@ for source in wanted:
   print("DETAIL_PREVIEW sea-left12 "+base64.b64encode(crop.tobytes("jpeg",jpg_quality=92)).decode(),flush=True)
   print("SEA_DETAIL_TEXT "+json.dumps([s for b in page.get_text("dict")["blocks"] for l in b.get("lines",[]) for s in l["spans"] if 100<s["origin"][0]<255 and 225<s["origin"][1]<315]),flush=True)
   print("SEA_DETAIL_DRAW "+json.dumps([{"rect":list(d["rect"]),"fill":d["fill"],"stroke":d["color"],"items":len(d["items"])} for d in page.get_drawings() if d["rect"].intersects(fitz.Rect(105,245,130,275))]),flush=True)
+  print("SEA_TEXT_TRACE "+json.dumps([{"size":t["size"],"seqno":t["seqno"],"dir":list(t["dir"]),"chars":[[c[0],list(c[2])] for c in t["chars"]]} for t in page.get_texttrace() if t["bbox"][0]<235 and 225<t["bbox"][1]<300]),flush=True)
+  print("SEA_WHITE_COVERS "+json.dumps([{"seqno":d["seqno"],"rect":list(d["rect"]),"items":[[i[0],*[list(p) if hasattr(p,"x") else str(p) for p in i[1:]]] for i in d["items"]]} for d in page.get_drawings() if d["fill"] is not None and min(d["fill"])>.95 and d["rect"].width>15]),flush=True)
   print("SEA_DARK_MASKS "+json.dumps([{"rect":list(d["rect"]),"items":[[i[0],*[list(p) if hasattr(p,"x") else str(p) for p in i[1:]]] for i in d["items"]]} for d in page.get_drawings() if d["fill"] is not None and max(d["fill"])<.3 and d["rect"].width>15 and d["rect"].contains(fitz.Point(440,430))]),flush=True)
  if source["file"]=="09770019.pdf":
   crop=page.get_pixmap(matrix=fitz.Matrix(7,7),clip=fitz.Rect(85,180,225,270),alpha=False)
