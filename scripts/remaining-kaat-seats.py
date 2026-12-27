@@ -99,9 +99,9 @@ def gray(x,y):return pixels[max(0,min(pix.height-1,round(y*6)))*pix.stride+max(0
 chairs=[]
 for d in drawings:
  r=d["rect"]
- if not(3<r.width<8.5 and 4<r.height<8.5) or d["fill"] is not None and max(d["fill"])<.8:continue
+ if not(2.5<r.width<8.5 and 2.5<r.height<8.5) or d["fill"] is not None and max(d["fill"])<.8:continue
  g=chair_geometry(d)
- if not g or not 18<g["area"]<65 or any(math.dist(g["center"],q["center"])<.3 for q in chairs):continue
+ if not g or not 12<g["area"]<65 or any(math.dist(g["center"],q["center"])<.3 for q in chairs):continue
  g["side"]=r.width>r.height
  if not g["side"] and len(d["items"])<5:continue # wheelchair-position labels are square, not rounded chairs
  x,y=g["center"]
