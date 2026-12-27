@@ -110,7 +110,7 @@ for p in polygons:
  if sum(gray(cx+(x-cx)*v,cy+(y-cy)*v)>100 for x,y in p["points"] for v in (.35,.55,.75))<5:continue
  chars=sorted([g for g in glyphs if within(((g["rect"].x0+g["rect"].x1)/2,(g["rect"].y0+g["rect"].y1)/2),p["points"])],key=lambda g:g["rect"].x0)
  text="".join(g["char"] for g in chars)
- if not text.isdecimal() or not 1<=int(text)<=40:unknown.append(p["center"]);continue
+ if not text.isdecimal() or not 0<=int(text)<=40:unknown.append(p["center"]);continue
  numbered.append(dict(p,number=text))
 output=[]
 for floor,names in [(1,list("BCDEFGHIJKLMNOPQRSTUVWXYZ")),(2,["2"+c for c in "ABCDEFGHIJ"])]:
