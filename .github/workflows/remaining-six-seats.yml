@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'scripts/review-remaining-six.py'
+      - 'scripts/remaining-sea-labels.py'
       - 'scripts/remaining_glyphs.py'
       - 'scripts/remaining-ariake-seats.py'
       - 'scripts/remaining-mtg-seats.py'
@@ -25,6 +26,7 @@ jobs:
       - run: python scripts/remaining-ariake-seats.py
       - run: python scripts/remaining-mtg-seats.py
       - run: python scripts/extract-sea-seats.py
+      - run: python scripts/remaining-sea-labels.py
       - run: python scripts/extract-kyoto-seats.py
       - uses: actions/upload-artifact@v4
         if: always()
