@@ -1,0 +1,117 @@
+{
+  "sources": [
+    {
+      "id": "japanese-tsum-index",
+      "publisher": "tsumtsum-app",
+      "url": "https://www.tsumtsum.app/tsum/",
+      "kind": "index",
+      "adapter": "jp-catalog",
+      "authority": "reference",
+      "itemPath": "/tsum/",
+      "root": "main",
+      "minRows": 700,
+      "review": {
+        "terms": "https://www.tsumtsum.app/about/",
+        "basis": "公開の日本版一覧で名称・版・出典を確認し、個別ページのスキル上限と照合する。攻略文、画像、動画、ページの構成は複製しない。",
+        "checked": "2026-12-27"
+      },
+      "detailLimit": 45
+    },
+    {
+      "id": "historical-skill-counts",
+      "publisher": "tsum-guide-jp",
+      "url": "https://xn--bdka7fb.jp/4139.html",
+      "kind": "index",
+      "adapter": "skill-guide",
+      "authority": "reference",
+      "root": ".entry-content",
+      "minRows": 600,
+      "review": {
+        "terms": "https://xn--bdka7fb.jp/privacy-policy",
+        "basis": "公開資料を照合の根拠に使用する。名前・個数などの検証対象の個別事実と出典URLに限定し、サイトの画像、文章、HTML表、構成その他の表現を複製・再掲載しない。2026年6月の更新終了注記を確認。",
+        "checked": "2026-12-27"
+      }
+    },
+    {
+      "id": "happiness-box-members",
+      "publisher": "tsum-guide-jp",
+      "url": "https://xn--bdka7fb.jp/happinesstsum",
+      "kind": "index",
+      "adapter": "happiness-guide",
+      "authority": "reference",
+      "root": ".entry-content",
+      "minRows": 14,
+      "detailLimit": 0,
+      "review": {
+        "terms": "https://xn--bdka7fb.jp/privacy-policy",
+        "basis": "公開資料を照合の根拠に使用する。名前・個数などの検証対象の個別事実と出典URLに限定し、サイトの画像、文章、HTML表、構成その他の表現を複製・再掲載しない。2026年6月の更新終了注記を確認。",
+        "checked": "2026-12-27"
+      }
+    },
+    {
+      "id": "happiness-first-release",
+      "publisher": "tsum-guide-jp",
+      "url": "https://xn--bdka7fb.jp/2077.html",
+      "kind": "index",
+      "adapter": "happiness-guide",
+      "authority": "reference",
+      "root": ".entry-content",
+      "minRows": 14,
+      "detailLimit": 0,
+      "review": {
+        "terms": "https://xn--bdka7fb.jp/privacy-policy",
+        "basis": "公開資料を照合の根拠に使用する。名前・個数などの検証対象の個別事実と出典URLに限定し、サイトの画像、文章、HTML表、構成その他の表現を複製・再掲載しない。2026年6月の更新終了注記を確認。",
+        "checked": "2026-12-27"
+      }
+    },
+    {
+      "id": "line-game-official-feed",
+      "publisher": "line-disney",
+      "url": "https://linegame-official.blog.jp/index.rdf",
+      "kind": "feed",
+      "adapter": "line-news",
+      "authority": "official",
+      "itemPath": "/archives/",
+      "root": ".article-body-inner",
+      "review": {
+        "terms": "https://terms2.line.me/LGTMTM_term/sp?lang=ja",
+        "basis": "公開の公式RSSと該当記事から日本版の初登場・復活・開催日時という事実とURLを記録する。ゲームへのアクセス、ログイン、画像・記事本文の再掲は行わない。",
+        "checked": "2026-12-27"
+      }
+    },
+    {
+      "id": "line-yahoo-official-13th",
+      "publisher": "line-disney",
+      "url": "https://www.lycorp.co.jp/ja/news/release/021088/",
+      "kind": "announcements",
+      "adapter": "line-news",
+      "authority": "official",
+      "root": "body",
+      "review": {
+        "terms": "https://terms2.line.me/LGTMTM_term/sp?lang=ja",
+        "basis": "13周年時点の初登場・報酬区分を公式発表から照合する。公開記事本文・動画・画像・ゲームのコンテンツは再掲載しない。",
+        "checked": "2026-12-27"
+      },
+      "enabled": false
+    },
+    {
+      "id": "line-game-official-archive",
+      "publisher": "line-disney",
+      "url": "https://linegame-official.blog.jp/archives/cat_1272129.html",
+      "kind": "announcements",
+      "adapter": "line-news",
+      "authority": "official",
+      "itemPath": "/archives/",
+      "root": "body",
+      "bootstrapOnly": true,
+      "archivePages": 25,
+      "detailLimit": 190,
+      "review": {
+        "terms": "https://terms2.line.me/LGTMTM_term/sp?lang=ja",
+        "basis": "公開の公式RSSと該当記事から日本版の初登場・復活・開催日時という事実とURLを記録する。ゲームへのアクセス、ログイン、画像・記事本文の再掲は行わない。",
+        "checked": "2026-12-27"
+      }
+    }
+  ],
+  "images": []
+}

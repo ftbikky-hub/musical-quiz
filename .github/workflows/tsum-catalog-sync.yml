@@ -1,0 +1,51 @@
+name: Tsum catalog sync
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [daily, bootstrap]
+        default: daily
+        description: Public source collection mode
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tsum-catalog-sync.yml'
+      - 'data/tsum-public-sources.json'
+      - 'lib/tsum-collection/sources/**'
+      - 'scripts/tsum-catalog-sync.mjs'
+  schedule:
+    - cron: '15 3 * * *'
+
+permissions:
+  contents: read
+concurrency:
+  group: tsum-catalog-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main' && vars.TSUM_CATALOG_SYNC_ENABLED != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TSUM_SUPABASE_URL: ${{ vars.TSUM_SUPABASE_URL || secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      TSUM_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.TSUM_SUPABASE_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      TSUM_SOURCE_POLICY: ${{ vars.TSUM_SOURCE_POLICY }}
+      TSUM_RUN_MODE: ${{ inputs.mode || 'daily' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Collect, reconcile and update
+        run: npm run tsum:sync -- --mode "$TSUM_RUN_MODE" --output tsum-sync-report.json
+      - name: Save the source results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tsum-sync-report
+          path: tsum-sync-report.json
+          if-no-files-found: ignore

@@ -1,0 +1,258 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { randomUUID } from "node:crypto";
+import { PGlite } from "@electric-sql/pglite";
+import { fetchCatalogFeed, parseCatalog } from "../lib/tsum-collection/catalog.ts";
+import { binomialTail, evaluate, pickupTail, simulateExclusions } from "../lib/tsum-collection/gacha.ts";
+import { collectionTotals, emptyWallet, maxCopies, playStats, searchKey, skillAt, skillLabel, skillOptions } from "../lib/tsum-collection/model.ts";
+
+const match = (actual, expected, epsilon = 1e-9) => assert.ok(Math.abs(actual - expected) < epsilon, `${actual} vs ${expected}`);
+const row = (id, name, extra = {}) => ({
+  id, name, aliases: [], category: "permanent", release_date: "2026-03-15", collection_order: null,
+  steps: [1, 2, 4, 8, 20], display_rule: "floor", source_url: "https://source.example/tsum",
+  evidence: null, image_url: null, image_license: null, ...extra,
+});
+const progress = copies => ({ copies, favorite: false, target: null, tickets: 0 });
+
+test("growth steps, rounding, unentered and nonstandard maxima are distinct", () => {
+  const example = row("example", "育成計算の例");
+  assert.equal(maxCopies(example.steps), 36);
+  assert.equal(skillLabel(example, 3), "SL2 50%");
+  assert.equal(skillLabel(example, 4), "SL3 0%");
+  assert.equal(skillLabel(example, 14), "SL4 75%");
+  assert.equal(skillLabel(example, 36), "SL6 MAX");
+  assert.equal(skillLabel(example, null), "未入力");
+  assert.equal(skillLabel(example, 0), "未所持");
+  assert.equal(skillLabel(row("one", "SL1上限", { steps: [] }), 1), "SL1 MAX");
+  assert.equal(skillLabel(row("unknown", "未確定", { steps: null }), 1), "SL1 0%");
+  const custom = row("custom", "SL2上限", { steps: [6], display_rule: [[0, 17, 33, 50, 67, 83]] });
+  assert.equal(skillAt(custom, 2).percent, 17);
+  assert.equal(skillAt({ ...custom, display_rule: "floor" }, 2).percent, 16);
+  assert.equal(skillAt({ ...custom, display_rule: null }, 2).percent, null);
+  assert.equal(skillOptions(custom, 1).find(o => o.percent === 50).copies, 4);
+  assert.equal(searchKey(" Ａ スティッチ＋ "), "aすてぃっち+");
+  const partial = [example, row("waiting", "未入力"), row("unknown", "不明", { steps: null, display_rule: null }),
+    row("limited", "限定", { category: "limited" }), row("plus", "プラス", { category: "plus" })];
+  assert.deepEqual(collectionTotals(partial, { example: progress(3) }, "permanent"),
+    { count: 3, entered: 1, maxed: 0, unknown: 1, lower: 33, upper: 69 });
+});
+
+test("fixed odds and finite stock match independently calculated probabilities", () => {
+  match(binomialTail(40, 7, 1 / 26), 0.000756, 0.00002);
+  match(pickupTail(15, 3, 2, 2), 3 / 105);
+  assert.equal(binomialTail(0, 0, 0), 1);
+  assert.equal(binomialTail(10, 1, 0), 0);
+  assert.equal(binomialTail(7, 7, 1), 1);
+  assert.equal(binomialTail(6, 7, 1), 0);
+  assert.equal(pickupTail(15, 3, 15, 4), 0);
+  const catalog = new Map(Array.from({ length: 26 }, (_, i) => [String(i), row(String(i), `例${i}`)]));
+  const account = { wallet: { ...emptyWallet, tickets: 6 }, progress: { "0": progress(1) } };
+  const plan = { target: "0", goal: 8, kind: "select", model: "equal", price: 30000,
+    budget: 1200000, excludes_max: false, members: Array.from(catalog.keys(), id => ({ id, stock: 1, weight: null })) };
+  const result = evaluate(plan, account, catalog, 0);
+  assert.equal(result.needed, 7);
+  assert.equal(result.average, 5460000);
+  assert.equal(evaluate(plan, account, catalog, 6).needed, 1);
+  assert.equal(evaluate(plan, { ...account, progress: { "0": progress(null) } }, catalog, 0), null);
+  assert.equal(evaluate({ ...plan, budget: 0 }, account, catalog, 0).chance, 0);
+  assert.equal(evaluate({ ...plan, members: [] }, account, catalog, 0).chance, null);
+  assert.equal(evaluate({ ...plan, members: plan.members.slice(1) }, account, catalog, 0).chance, 0);
+  assert.equal(evaluate({ ...plan, model: "weighted" }, account, catalog, 0).chance, null);
+  assert.equal(evaluate({ ...plan, excludes_max: true }, { ...account, progress: { "0": progress(36) } }, catalog, 0).chance, 1);
+  assert.equal(simulateExclusions({ ...plan, excludes_max: true }, account, catalog), null);
+  const simulated = simulateExclusions({ ...plan, members: plan.members.slice(0, 2), excludes_max: true },
+    { ...account, progress: { "0": progress(1), "1": progress(35) } }, catalog, () => 0.8);
+  assert.equal(simulated.successes, simulated.trials);
+});
+
+test("source format validation and coin efficiency retain unknown data", () => {
+  assert.equal(parseCatalog(JSON.stringify([row("new", "新規", { steps: null, display_rule: null })]), "json")[0].steps, null);
+  assert.equal(parseCatalog('id,name,source_url,steps\r\ntest,"名,前",https://source.example/,"[1,2]"\r\n', "csv")[0].name, "名,前");
+  assert.throws(() => parseCatalog(JSON.stringify([row("a","ツム"), row("b","つむ")]), "json"), /重複/);
+  assert.throws(() => parseCatalog(JSON.stringify([row("a","例",{ image_url: "https://source.example/tsum.png" })]), "json"), /利用許諾/);
+  assert.throws(() => parseCatalog(JSON.stringify([row("a","例",{ display_rule: [[0]] })]), "json"), /規則/);
+  assert.equal(playStats([{ net: 500, seconds: 60, plays: 2 }, { net: 500, seconds: 120, plays: null }]).hourly, 20000);
+  assert.equal(playStats([{ net: 500, seconds: 60, plays: 2 }, { net: 500, seconds: 120, plays: null }]).average, 250);
+});
+
+test("catalog acquisition honors robots and checks edition and licensing before returning data", async t => {
+  const url = "https://source.example/catalog.json";
+  let requests = [];
+  const remote = { robots: "User-agent: *\nDisallow: /catalog.json", body: {} };
+  t.mock.method(globalThis, "fetch", async (target, options) => {
+    requests.push(String(target));
+    assert.equal(options.redirect, "error");
+    return String(target).endsWith("/robots.txt") ? new Response(remote.robots) : Response.json(remote.body);
+  });
+  await assert.rejects(fetchCatalogFeed(url), /許可されていません/);
+  assert.deepEqual(requests, ["https://source.example/robots.txt"]);
+  remote.robots = "User-agent: *\nAllow: /catalog.json";
+  requests = [];
+  await assert.rejects(fetchCatalogFeed(url), /利用許諾/);
+  assert.deepEqual(requests, ["https://source.example/robots.txt", url]);
+  remote.body = { schema: 1, edition: "JP", license: "test", license_url: "https://source.example/license", rows: [row("example","検証")] };
+  assert.equal((await fetchCatalogFeed(url))[0].id, "example");
+});
+
+const migration = await readFile(new URL("../supabase/migrations/20261227162910_tsum_collection.sql", import.meta.url), "utf8");
+const nativeMigration = await readFile(new URL("../supabase/migrations/20261227171728_tsum_native_sources.sql", import.meta.url), "utf8");
+const owner = "00000000-0000-4000-8000-000000000001";
+const second = "00000000-0000-4000-8000-000000000002";
+const outsider = "00000000-0000-4000-8000-000000000003";
+const roles = ["anon", "authenticated", "service_role"];
+
+async function setup(db, defaults) {
+  await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+    grant usage on schema public to anon, authenticated, service_role;
+    create schema auth; create table auth.users(id uuid primary key);
+    create schema storage; create table storage.buckets(id text primary key, name text, public boolean);
+    create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+    grant usage on schema auth to authenticated;
+    create table public.existing_theater_feature(id integer primary key);
+    grant select on public.existing_theater_feature to anon;
+    insert into public.existing_theater_feature values(42);
+    insert into auth.users values ('${owner}'),('${second}'),('${outsider}');`);
+  if (defaults) await db.exec(`alter default privileges in schema public grant all on tables to anon,authenticated,service_role;
+    alter default privileges in schema public grant execute on functions to anon,authenticated,service_role;`);
+  await db.exec(migration);
+  await db.exec(nativeMigration);
+  await db.query("insert into tsum_private.owners values ($1),($2)", [owner, second]);
+}
+
+async function as(db, role, uid, callback) {
+  await db.exec(`set role ${role}`);
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [uid ?? ""]);
+  try { return await callback(); }
+  finally { await db.exec("reset role"); }
+}
+const call = async (db, name, args = []) => (await db.query(`select public.${name}(${args.map((_, i) => "$" + (i + 1)).join(",")}) as value`, args)).rows[0].value;
+const command = (kind, args) => ({ kind, id: randomUUID(), ...args });
+
+for (const defaults of [false, true]) test(`Tsum migration, transactional operations and RLS (old default grants ${defaults})`, async () => {
+  const db = new PGlite();
+  try {
+    await setup(db, defaults);
+    const denied = /permission denied|insufficient_privilege|利用登録/;
+    await as(db, "anon", null, async () => {
+      assert.equal((await db.query("select id from public.existing_theater_feature")).rows[0].id, 42);
+      await assert.rejects(call(db, "tsum_state"), denied);
+      await assert.rejects(call(db, "tsum_catalog"), denied);
+      await assert.rejects(call(db, "tsum_native_status"), denied);
+      await assert.rejects(db.query("select * from tsum_private.progress"), denied);
+    });
+    const perms = (await db.query("select relrowsecurity from pg_class where relnamespace='tsum_private'::regnamespace and relkind='r'")).rows;
+    assert.equal(perms.length, 11);
+    assert.ok(perms.every(p => p.relrowsecurity));
+    for (const role of roles) {
+      const { rows: [acl] } = await db.query(`select has_function_privilege($1,'public.tsum_save(jsonb)','execute') as save,
+        has_function_privilege($1,'public.tsum_import(uuid,text,jsonb,boolean)','execute') as import`, [role]);
+      assert.equal(acl.save, role === "authenticated");
+      assert.equal(acl.import, role !== "anon");
+    }
+    const first = row("example", "育成テスト", { aliases: ["別名テスト"] });
+    const pending = row("pending", "未確定テスト", { category: "unknown", steps: null, display_rule: null });
+    await as(db, "service_role", null, async () => {
+      const run = randomUUID();
+      const imported = await call(db, "tsum_import", [run, first.source_url, [first, pending], false]);
+      const trace = { id: first.id, skillMax: 6, lastReturn: "2026-12-26", proofs: [], conflicts: [] };
+      const native = await call(db, "tsum_native_apply", [randomUUID(), first.source_url, [{ ...first, trace }]]);
+      assert.equal(native.skipped, 1);
+      assert.equal((await call(db, "tsum_native_master")).traces[0].last_return, "2026-12-26");
+      await call(db, "tsum_native_log", [randomUUID(), { status: "success", observed: 2 }]);
+      await assert.rejects(call(db, "tsum_native_status"), denied);
+      assert.equal(imported.added, 2);
+      assert.equal((await call(db, "tsum_import", [run, first.source_url, [first, pending], false])).id, run);
+      assert.equal((await call(db, "tsum_import", [randomUUID(), first.source_url, [first, pending], false])).skipped, 2);
+      await assert.rejects(call(db, "tsum_import", [randomUUID(), first.source_url, [first], true]), denied);
+      await assert.rejects(db.query("select * from tsum_private.play_logs"), denied);
+    });
+    await as(db, "authenticated", outsider, async () => {
+      await assert.rejects(call(db, "tsum_state"), denied);
+      assert.equal(await call(db, "tsum_native_status"), null);
+      await assert.rejects(call(db, "tsum_import", [randomUUID(), first.source_url, [first], true]), denied);
+      assert.deepEqual((await db.query("select * from tsum_private.master")).rows, []);
+    });
+    const save = cmd => call(db, "tsum_save", [cmd]);
+    await as(db, "authenticated", owner, async () => {
+      assert.deepEqual((await call(db, "tsum_state")).progress, {});
+      assert.equal((await call(db, "tsum_catalog")).rows.length, 2);
+      const acquisition = await call(db, "tsum_native_status");
+      assert.equal(acquisition.latest.status, "success");
+      assert.equal(acquisition.traces[0].skill_max, 6);
+      await assert.rejects(call(db, "tsum_native_master"), denied);
+      const plus = () => command("progress", { tsum_id: first.id, change: { type: "delta", amount: 1 } });
+      const a = plus(), b = plus(), c = plus();
+      await assert.rejects(save({ ...a, expected_user: second }), /保存先のアカウント/);
+      assert.equal((await save({ ...a, expected_user: owner })).progress.example.copies, 1);
+      assert.equal((await save(a)).progress.example.copies, 1);
+      assert.equal((await save(b)).progress.example.copies, 2);
+      assert.equal((await save(c)).progress.example.copies, 3);
+      const max = command("progress", { tsum_id: first.id, change: { type: "max" } });
+      assert.equal((await save(max)).progress.example.copies, 36);
+      const undo = ref => command("progress", { tsum_id: first.id, change: { type: "undo", ref } });
+      await assert.rejects(save(undo(c.id)), /取り消せません/);
+      assert.equal((await save(undo(max.id))).progress.example.copies, 3);
+      await assert.rejects(save(command("progress", { tsum_id: first.id, change: { type: "set", copies: 37 } })), /範囲外/);
+      let current = await call(db, "tsum_state");
+      current = await save(command("wallet", { value: { ...emptyWallet, coins: 10000 }, revision: current.revision }));
+      const play = { id: randomUUID(), tsum_id: first.id, date: "2026-12-27", skill: "SL2 50%", seconds: 120,
+        plays: 1, net: 1200, credit: true, base: 1000, after_bonus: 1450, cost: 250 };
+      const add = command("play", { value: play, revision: current.revision });
+      current = await save(add);
+      assert.equal(current.wallet.coins, 11200);
+      assert.equal((await save(add)).wallet.coins, 11200);
+      await assert.rejects(save(command("play", { value: { ...play, net: 950 }, revision: current.revision })), /check constraint/);
+      current = await save(command("play", { value: { ...play, cost: 450, net: 1000 }, revision: current.revision }));
+      assert.equal(current.wallet.coins, 11000);
+      const plan = { id: randomUUID(), name: "検証用仮計画", kind: "select", currency: "coins", price: 30000, goal: 4,
+        target: first.id, begins: "", ends: "", confirmed: false, source: "", tickets: 0, budget: 60000,
+        excludes_max: true, model: "equal", members: [{ id: first.id, stock: 1, weight: null }] };
+      current = await save(command("plan", { value: plan, revision: current.revision }));
+      assert.equal(current.plans[0].id, plan.id);
+      const backup = current;
+      await assert.rejects(save(command("delete_play", { item: play.id, revision: current.revision - 1 })), /最新/);
+      current = await save(command("delete_play", { item: play.id, revision: current.revision }));
+      assert.equal(current.wallet.coins, 10000);
+      current = await save(command("restore", { value: backup, revision: current.revision }));
+      assert.equal(current.wallet.coins, 11000);
+      assert.equal(current.plays.length, 1);
+      assert.equal(current.progress.example.copies, 3);
+      const invalid = { ...backup, progress: { nonexistent: progress(1) } };
+      await assert.rejects(save(command("restore", { value: invalid, revision: current.revision })), /範囲外/);
+      assert.deepEqual(await call(db, "tsum_state"), current);
+    });
+    await as(db, "authenticated", second, async () => {
+      assert.deepEqual((await call(db, "tsum_state")).progress, {});
+      assert.deepEqual((await call(db, "tsum_state")).plays, []);
+      assert.deepEqual((await db.query("select * from tsum_private.operations")).rows, []);
+      await assert.rejects(db.query("insert into tsum_private.account(user_id) values ($1)", [owner]), /row-level security/);
+    });
+    await as(db, "service_role", null, async () => {
+      const confirmed = { ...pending, category: "limited", steps: [2], display_rule: "floor" };
+      const conflict = { ...first, steps: [4] };
+      const duplicate = row("duplicate", first.name);
+      const run = await call(db, "tsum_import", [randomUUID(), first.source_url, [confirmed, conflict], false]);
+      assert.equal(run.changed, 1);
+      assert.equal(run.held, 1);
+      assert.equal((await call(db, "tsum_import", [randomUUID(), first.source_url, [duplicate], false])).held, 1);
+      const aliasCollision = row("alias-collision", "べつめいテスト", { aliases: [first.name] });
+      const aliasNameCollision = row("alias-name-collision", "別名てすと");
+      assert.equal((await call(db, "tsum_import", [randomUUID(), first.source_url, [aliasCollision, aliasNameCollision], false])).held, 2);
+      await call(db, "tsum_sync_failure", [randomUUID(), first.source_url, "取得失敗の検証"]);
+    });
+    await as(db, "authenticated", owner, async () => {
+      const current = await call(db, "tsum_state");
+      assert.equal(current.progress.example.copies, 3);
+      assert.equal(current.progress.pending, undefined);
+      const catalog = await call(db, "tsum_catalog");
+      const record = catalog.rows.find(entry => entry.id === pending.id);
+      assert.equal(record.category, "limited");
+      assert.equal(Object.hasOwn(record, "alias_keys"), false);
+      assert.equal(catalog.runs[0].status, "failed");
+      const revised = { ...record, category: "happiness", expected: record.updated_at };
+      assert.equal((await call(db, "tsum_import", [randomUUID(), "review", [revised], true])).changed, 1);
+      assert.equal((await call(db, "tsum_import", [randomUUID(), "stale", [revised], true])).held, 1);
+    });
+  } finally { await db.close(); }
+});
