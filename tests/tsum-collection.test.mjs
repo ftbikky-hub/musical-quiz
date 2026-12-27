@@ -96,6 +96,7 @@ test("catalog acquisition honors robots and checks edition and licensing before 
 });
 
 const migration = await readFile(new URL("../supabase/migrations/20261227162910_tsum_collection.sql", import.meta.url), "utf8");
+const nativeMigration = await readFile(new URL("../supabase/migrations/20261227171728_tsum_native_sources.sql", import.meta.url), "utf8");
 const owner = "00000000-0000-4000-8000-000000000001";
 const second = "00000000-0000-4000-8000-000000000002";
 const outsider = "00000000-0000-4000-8000-000000000003";
@@ -105,6 +106,7 @@ async function setup(db, defaults) {
   await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
     grant usage on schema public to anon, authenticated, service_role;
     create schema auth; create table auth.users(id uuid primary key);
+    create schema storage; create table storage.buckets(id text primary key, name text, public boolean);
     create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
     grant usage on schema auth to authenticated;
     create table public.existing_theater_feature(id integer primary key);
@@ -114,6 +116,7 @@ async function setup(db, defaults) {
   if (defaults) await db.exec(`alter default privileges in schema public grant all on tables to anon,authenticated,service_role;
     alter default privileges in schema public grant execute on functions to anon,authenticated,service_role;`);
   await db.exec(migration);
+  await db.exec(nativeMigration);
   await db.query("insert into tsum_private.owners values ($1),($2)", [owner, second]);
 }
 
@@ -135,10 +138,11 @@ for (const defaults of [false, true]) test(`Tsum migration, transactional operat
       assert.equal((await db.query("select id from public.existing_theater_feature")).rows[0].id, 42);
       await assert.rejects(call(db, "tsum_state"), denied);
       await assert.rejects(call(db, "tsum_catalog"), denied);
+      await assert.rejects(call(db, "tsum_native_status"), denied);
       await assert.rejects(db.query("select * from tsum_private.progress"), denied);
     });
     const perms = (await db.query("select relrowsecurity from pg_class where relnamespace='tsum_private'::regnamespace and relkind='r'")).rows;
-    assert.equal(perms.length, 9);
+    assert.equal(perms.length, 11);
     assert.ok(perms.every(p => p.relrowsecurity));
     for (const role of roles) {
       const { rows: [acl] } = await db.query(`select has_function_privilege($1,'public.tsum_save(jsonb)','execute') as save,
@@ -151,6 +155,12 @@ for (const defaults of [false, true]) test(`Tsum migration, transactional operat
     await as(db, "service_role", null, async () => {
       const run = randomUUID();
       const imported = await call(db, "tsum_import", [run, first.source_url, [first, pending], false]);
+      const trace = { id: first.id, skillMax: 6, lastReturn: "2026-12-26", proofs: [], conflicts: [] };
+      const native = await call(db, "tsum_native_apply", [randomUUID(), first.source_url, [{ ...first, trace }]]);
+      assert.equal(native.skipped, 1);
+      assert.equal((await call(db, "tsum_native_master")).traces[0].last_return, "2026-12-26");
+      await call(db, "tsum_native_log", [randomUUID(), { status: "success", observed: 2 }]);
+      await assert.rejects(call(db, "tsum_native_status"), denied);
       assert.equal(imported.added, 2);
       assert.equal((await call(db, "tsum_import", [run, first.source_url, [first, pending], false])).id, run);
       assert.equal((await call(db, "tsum_import", [randomUUID(), first.source_url, [first, pending], false])).skipped, 2);
@@ -159,6 +169,7 @@ for (const defaults of [false, true]) test(`Tsum migration, transactional operat
     });
     await as(db, "authenticated", outsider, async () => {
       await assert.rejects(call(db, "tsum_state"), denied);
+      assert.equal(await call(db, "tsum_native_status"), null);
       await assert.rejects(call(db, "tsum_import", [randomUUID(), first.source_url, [first], true]), denied);
       assert.deepEqual((await db.query("select * from tsum_private.master")).rows, []);
     });
@@ -166,6 +177,10 @@ for (const defaults of [false, true]) test(`Tsum migration, transactional operat
     await as(db, "authenticated", owner, async () => {
       assert.deepEqual((await call(db, "tsum_state")).progress, {});
       assert.equal((await call(db, "tsum_catalog")).rows.length, 2);
+      const acquisition = await call(db, "tsum_native_status");
+      assert.equal(acquisition.latest.status, "success");
+      assert.equal(acquisition.traces[0].skill_max, 6);
+      await assert.rejects(call(db, "tsum_native_master"), denied);
       const plus = () => command("progress", { tsum_id: first.id, change: { type: "delta", amount: 1 } });
       const a = plus(), b = plus(), c = plus();
       await assert.rejects(save({ ...a, expected_user: second }), /保存先のアカウント/);

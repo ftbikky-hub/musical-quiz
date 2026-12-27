@@ -8,7 +8,13 @@ export type Candidate = {
   row_key: string; status: "added" | "changed" | "held";
   before_value: Tsum | null; after_value: Tsum; reason: string | null;
 };
-export type Catalog = { rows: Tsum[]; runs: SyncRun[]; candidates: Candidate[] };
+export type Catalog = {
+  rows: Tsum[]; runs: SyncRun[]; candidates: Candidate[];
+  native?: {
+    latest: import("./sources/types").AcquisitionReport | null;
+    traces: { id: string; skill_max: number | null; last_return: string | null; conflicts: string[] }[];
+  };
+};
 
 export function secureUrl(value: string) {
   try {

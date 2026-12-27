@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import sharp from "sharp";
+import { parsePage, parseDate, parseFeed } from "../lib/tsum-collection/sources/html.ts";
+import { makeFetcher, acquireSource, parseSourcePolicy } from "../lib/tsum-collection/sources/acquire.ts";
+import { reconcile, catalogCoverage } from "../lib/tsum-collection/sources/reconcile.ts";
+import { runNativeCatalog, thumbnail } from "../lib/tsum-collection/sources/run.ts";
+
+const site = { id: "japanese-tsum-index", publisher: "catalog-public", authority: "reference", kind: "index",
+  url: "https://catalog.example/list", root: "main", itemPath: "/tsum/", adapter: "jp-catalog", minRows: 2,
+  review: { terms: "https://catalog.example/about", basis: "検証用の架空資料", checked: "2026-12-27" } };
+const guide = { ...site, id: "skill-guide", publisher: "guide-public", adapter: "skill-guide", url: "https://guide.example/index", itemPath: undefined };
+const official = { ...site, id: "line-rss", publisher: "line-disney", authority: "official", adapter: "line-news", kind: "feed",
+  root: "body", itemPath: "/archives/", minRows: 1, url: "https://linegame-official.blog.jp/index.rdf" };
+const listing = `<main><a class="trow-link" href="/tsum/test/"><span class="trow-name"><span class="trow-no">No.12</span>
+  <strong>検証ツム</strong></span><span class="vers"><svg><circle fill="#e4002b"/></svg></span></a>
+  <a class="trow-link" href="/tsum/c3po/"><span class="trow-name"><strong>C-3PO</strong></span><span class="vers"><svg><circle fill="#e4002b"/></svg></span></a>
+  <a class="trow-link" href="/tsum/foreign/"><span class="trow-name"><strong>海外専用</strong></span><span class="vers"><svg><circle fill="#4a9bef"/></svg></span></a></main>`;
+const historic = `<main><table><tr><th>レベル</th><th>必要ツム数</th></tr><tr><td>1→2</td><td>1</td></tr>
+  <tr><td>2→3</td><td>2</td></tr><tr><td>3→4</td><td>4</td></tr><tr><td>4→5</td><td>8</td></tr><tr><td>5→6</td><td>さまざま</td></tr></table>
+  <table><tr><th>ツム(キャラクター)</th><th>5→6に必要なツム数</th><th>スキルMaxに必要な総ツム数</th></tr>
+  <tr><td><a href="/412.html">検証ツム</a></td><td>20</td><td>36</td></tr>
+  <tr><td>誤記チェック</td><td>20</td><td>35</td></tr>
+  </table></main>`;
+const feed = `<?xml version="1.0"?><rss><channel><item><title>ツムツム新ツム告知</title>
+  <link>https://linegame-official.blog.jp/archives/1.html</link></item>
+  <item><title>別ゲームの告知</title><link>https://linegame-official.blog.jp/archives/2.html</link></item>
+  <item><title>ツムツム</title><link>https://other.example/archives/3.html</link></item></channel></rss>`;
+const release = `<body><h3>新ツム登場！</h3><div>【登場期間】2026年12月25日(金)11:00</div>
+  <b>【新ツム概要】</b><b>検証ツム（曲付き/期間限定）：</b><p>発売のお知らせ</p>
+  <h3>復活ツム：「復刻ツム」</h3></body>`;
+
+test("real source structures keep Japanese identities, factual stage counts and explicit debut dates", () => {
+  const list = parsePage(listing, new URL(site.url), site).claims;
+  assert.deepEqual(list.map(row => row.name), ["検証ツム", "C-3PO"]);
+  assert.equal(list[0].collectionOrder, 12);
+  const history = parsePage(historic, new URL(guide.url), guide).claims;
+  assert.deepEqual(history[0].steps, [1, 2, 4, 8, 20]);
+  assert.equal(history[1].steps, null);
+  assert.equal(parseDate("2026年12月25日11:00開始"), "2026-12-25");
+  assert.equal(parseDate("2026年2月29日"), null);
+  const urls = parseFeed(feed, new URL(official.url), official);
+  assert.deepEqual(urls, ["https://linegame-official.blog.jp/archives/1.html"]);
+  const claims = parsePage(release, new URL(urls[0]), { ...official, kind: "announcements" }).claims;
+  assert.equal(claims.find(row => row.name === "検証ツム").date, "2026-12-25");
+  assert.equal(claims.find(row => row.name === "復刻ツム").event, "return");
+  const built = reconcile([...list, ...history, ...claims], [], [], "bootstrap");
+  assert.equal(built.updates.length, 2);
+  assert.equal(built.updates[0].category, "limited");
+  assert.equal(built.updates[0].trace.skillMax, 6);
+  assert.ok(built.discrepancies.some(row => row.name === "復刻ツム"));
+  const coverage = catalogCoverage(built.updates, built.updates.map(row => row.trace));
+  assert.equal(coverage.corroborated, 1);
+  assert.equal(coverage.steps, 1);
+  const conflicted = reconcile([...list, ...claims, { ...history[0], steps: [2, 3, 4, 5, 11] },
+    { ...history[0], steps: [1, 2, 4, 8, 20] }], built.updates, built.updates.map(row => row.trace), "daily");
+  assert.deepEqual(conflicted.updates[0].steps, [1, 2, 4, 8, 20]);
+  assert.ok(conflicted.discrepancies.some(row => row.name === "検証ツム"));
+});
+
+test("acquisition denies blocked URLs and incomplete indexes, and returns status without dropping data", async () => {
+  const log = [];
+  const fetcher = makeFetcher(async url => {
+    log.push(url.href);
+    if (url.pathname === "/robots.txt") {
+      return new Response(url.hostname === "guide.example" ? "User-agent: *\nDisallow: /index" : "User-agent: *\nAllow: /");
+    }
+    if (url.hostname === "catalog.example" && url.pathname === "/list") return new Response(listing);
+    if (url.pathname === "/index.rdf") return new Response(feed);
+    if (url.pathname === "/archives/1.html") return new Response(release);
+    return new Response(null, { status: 404 });
+  }, async () => {});
+  const options = { limit: 0, knownName: () => false, knownDetail: () => false };
+  const blocked = await acquireSource(guide, fetcher, options);
+  assert.equal(blocked.result.status, "failed");
+  assert.ok(!log.includes(guide.url));
+  const undersized = await acquireSource({ ...site, minRows: 3 }, fetcher, options);
+  assert.equal(undersized.result.status, "failed");
+  assert.deepEqual(undersized.claims, []);
+  const { report, entries } = await runNativeCatalog({ mode: "bootstrap", db: null, detailLimit: 1, imageLimit: 0, fetcher,
+    policy: JSON.stringify({ sources: [{ ...site, detailLimit: 0 }, guide, official] }) });
+  assert.equal(report.status, "partial");
+  assert.equal(entries.length, 2);
+  assert.equal(report.coverage.dated, 1);
+  assert.ok(report.sources.some(result => result.status === "failed"));
+  assert.throws(() => parseSourcePolicy(JSON.stringify({ sources: [{ ...site, review: null }] })), /利用条件/);
+});
+
+test("licensed-image processing produces bounded content-addressable WebP input", async () => {
+  const png = await sharp({ create: { width: 320, height: 240, channels: 4, background: "#aaddaa" } }).png().toBuffer();
+  const webp = await thumbnail(png);
+  const image = await sharp(webp).metadata();
+  assert.equal(image.format, "webp");
+  assert.equal(image.width, 160);
+  assert.equal(image.height, 120);
+});

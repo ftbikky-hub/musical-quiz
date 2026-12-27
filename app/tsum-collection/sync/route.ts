@@ -1,5 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
-import { fetchCatalogFeed, secureUrl } from "@/lib/tsum-collection/catalog";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+import policy from "@/data/tsum-public-sources.json";
+import { runNativeCatalog } from "@/lib/tsum-collection/sources/run";
+
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const token = request.headers.get("authorization");
@@ -8,20 +12,16 @@ export async function POST(request: Request) {
   const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     accessToken: async () => token.slice(7),
   });
-  const { error: denied } = await db.rpc("tsum_catalog");
-  if (denied) return new Response(null, { status: denied.code === "42501" ? 403 : 503 });
-  const url = process.env.TSUM_SYNC_FEED_URL;
-  if (!url || !secureUrl(url)) return Response.json({ error: "自動取得元が設定されていません。" }, { status: 503 });
-  const id = crypto.randomUUID();
-  const source = new URL(url).origin;
-  try {
-    const entries = await fetchCatalogFeed(url);
-    const { data, error } = await db.rpc("tsum_import", { run_id: id, source, entries });
-    if (error) throw new Error(error.message);
-    return Response.json(data);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "取得に失敗しました。";
-    await db.rpc("tsum_sync_failure", { run_id: id, source, message });
-    return Response.json({ error: message }, { status: 502 });
+  const { data, error } = await db.rpc("tsum_native_status");
+  if (error || !data) return new Response(null, { status: !data && (!error || error.code === "42501") ? 403 : 503 });
+  if (!supabaseAdmin) return Response.json({ error: "サーバー側の同期接続が設定されていません。" }, { status: 503 });
+  if (data.latest?.startedAt && Date.now() - Date.parse(data.latest.startedAt) < 60000) {
+    return Response.json({ error: "直近の同期から1分後に再実行してください。" }, { status: 429 });
   }
+  const { report } = await runNativeCatalog({
+    mode: "daily", db: supabaseAdmin,
+    policy: process.env.TSUM_SOURCE_POLICY || JSON.stringify(policy),
+    detailLimit: 2, imageLimit: 0,
+  });
+  return Response.json(report, { status: report.status === "failed" ? 502 : 200 });
 }

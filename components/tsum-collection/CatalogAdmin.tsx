@@ -196,6 +196,8 @@ export function CatalogAdmin({ catalog, account, busy, save, refresh }: {
   const [syncing, setSyncing] = useState(false);
   const [filter, setFilter] = useState("unknown");
   const [page, setPage] = useState(1);
+  const latest = catalog.native?.latest;
+  const traces = new Map(catalog.native?.traces.map(row => [row.id, row]));
   const matches = catalog.rows.filter(row => filter === "all" || (filter === "unknown" ? row.steps === null || row.category === "unknown"
     : filter === "display" ? row.display_rule === null : !row.image_url));
   const pages = Math.max(1, Math.ceil(matches.length / 36));
@@ -210,10 +212,10 @@ export function CatalogAdmin({ catalog, account, busy, save, refresh }: {
       const response = await fetch("/tsum-collection/sync", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
       if (!response.ok) {
         const body = await response.json().catch(() => null);
-        throw new Error(body?.error ?? `取得に失敗しました (HTTP ${response.status})。`);
+        throw new Error(body?.error ?? body?.errors?.[0] ?? `取得に失敗しました (HTTP ${response.status})。`);
       }
       const run = await response.json();
-      setStatus(`追加 ${run.added} 件 ／ 変更 ${run.changed} 件 ／ 確認待ち ${run.held} 件`);
+      setStatus(`${run.status === "partial" ? "一部取得に失敗 · " : ""}追加 ${run.additions} 件 ／ 変更 ${run.changes} 件 ／ 確認待ち ${run.held + run.discrepancyCount} 件`);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "取得に失敗しました。");
     } finally {
@@ -223,7 +225,7 @@ export function CatalogAdmin({ catalog, account, busy, save, refresh }: {
   }
   return <section className={styles.stack}>
     <div className={styles.sectionHead}><h1>新ツム管理</h1>
-      <button disabled={syncing} onClick={() => void sync()}>{syncing ? "確認中…" : "配信元を再取得"}</button></div>
+      <button disabled={syncing} onClick={() => void sync()}>{syncing ? "確認中…" : "公開資料を再取得"}</button></div>
     <p role="status">{status}</p>
     <section className={styles.panel}>
       <div className={styles.sectionHead}><h2>マスタの確認状況</h2>
@@ -236,7 +238,8 @@ export function CatalogAdmin({ catalog, account, busy, save, refresh }: {
         {" ／ "}画像登録 {numberLabel(catalog.rows.filter(row => row.image_url).length)} 種</p>
       <ul className={styles.goalList}>{matches.slice((boundedPage - 1) * 36, boundedPage * 36).map(row => <li key={row.id}>
         <strong>{row.name}</strong><span>{categories[row.category]}</span><span>{row.release_date ?? "登場日確認待ち"}</span>
-        <span>{maxCopies(row.steps) ?? "—"} 体</span><a href={row.source_url} target="_blank" rel="noreferrer">出典 ↗</a>
+        <span>{maxCopies(row.steps) ?? "—"} 体</span><span>SL上限 {traces.get(row.id)?.skill_max ?? (row.steps === null ? "—" : row.steps.length + 1)}</span>
+        {traces.get(row.id)?.last_return && <span>直近の確認済み復活 {traces.get(row.id)?.last_return}</span>}<a href={row.source_url} target="_blank" rel="noreferrer">出典 ↗</a>
       </li>)}</ul>
       {matches.length > 36 && <div className={styles.pagination}><button disabled={boundedPage <= 1} onClick={() => setPage(boundedPage - 1)}>前へ</button>
         <span>{boundedPage} / {pages} ページ</span><button disabled={boundedPage >= pages} onClick={() => setPage(boundedPage + 1)}>次へ</button></div>}
@@ -244,6 +247,18 @@ export function CatalogAdmin({ catalog, account, busy, save, refresh }: {
     <MasterImport catalog={catalog} readOnly={syncing} refresh={refresh} />
     <section className={styles.panel}>
       <h2>取得・適用履歴</h2>
+      {latest && <div className={styles.result}>
+        <h3>公開資料からの自動取得</h3>
+        <p>{dateTime(latest.startedAt)} · {latest.status === "success" ? "成功" : latest.status === "partial" ? "一部取得に失敗" : "失敗"}
+          {" ／ "}照合候補 {latest.observed} 種 ／ 復活検出 {latest.returns} 種</p>
+        <p>初登場日 {latest.coverage.dated} 種 ／ SL上限 {latest.coverage.level} 種 ／ 複数出典 {latest.coverage.corroborated} 種</p>
+        <ul>{latest.sources.map(source => <li key={source.id}>{source.id} · {source.status === "ok" ? "取得済み" : source.status === "partial" ? "一部取得" : "失敗"} · {source.count}件
+          {source.messages.map(message => <p key={message}>{message}</p>)}</li>)}</ul>
+        {latest.errors.map(message => <p key={message}>{message}</p>)}
+        {latest.discrepancies.length > 0 && <details><summary>資料間の差分（{latest.discrepancyCount}件）</summary>
+          <ul>{latest.discrepancies.map(({ name, reason }, i) => <li key={`${name}-${i}`}>{name} · {reason}</li>)}</ul>
+        </details>}
+      </div>}
       {catalog.runs.length ? <ul className={styles.goalList}>{catalog.runs.map(run => <li key={run.id}>
         <strong>{dateTime(run.created_at)} · {run.source}</strong>
         <span>{run.status === "failed" ? `失敗 · ${run.error ?? ""}` :

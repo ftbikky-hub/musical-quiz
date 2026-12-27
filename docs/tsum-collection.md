@@ -18,35 +18,33 @@
 - ガチャ計画はラインナップ、開催時刻（日本時間）、通貨、価格、確定・仮計画を保存できる。通常方式は固定ラインナップの二項分布、有限在庫のピックアップは超幾何分布。提供割合入力時は残っている対象の重みを正規化する。MAXによる途中除外を選ぶ試算は2,000回のシミュレーションで、入力が揃い有効な計算量の範囲で実行できる。チケットは母体の入手に使わず、育成分だけに適用する。
 - コイン記録の「内訳」は、＋Coin適用後（空欄の場合は素コイン）から消費を引く。時給は全記録の純増合計÷実プレイ時間。1プレイ平均は回数を入力した記録で集計する。最低・最高・中央値は各記録を時給へ換算して比較する。
 
-## データと出典
+## 出典・照合状況
 
-このブランチには日本版全ツムの初期データを同梱していない。指定資料の公式発表・ヘルプ・利用規約・第三者図鑑への通信は開発環境で拒否され、件数、分類、育成数の突合と画像の利用許諾を確認できなかった。初期投入0件、許諾済み画像0件。全ツム数・確認率は未確定。テストの資料・アカウント・ツムは開発用DBにのみ登録した。
+- 日本版の一覧と索引番号は「ツムツム攻略図鑑」の日本語一覧を参照する。日本版バッジがある779件を数え、同じ表示名のサリー2種・マウイ2種は出典上の個別IDで分ける。短縮表記と正式名の対応を確認できた「ナイトメアー〈セット〉」は同じIDに照合する。
+- 独立した攻略資料の歴史的な育成必要数は、追加体数と「母体1＋各段階」の総数が一致する場合に事実項目として照合する。個別ページで初登場日と明記された追加日は、その出版元とURLを確認根拠として保存する。現行ラインナップの記載と、過去の登場時の分類の食い違いは手動確認の対象とする。抽選・育成に関係しない発動消去数を転用しない。
+- 初登場・期間限定・報酬の区別にはLINE GAMEの公式告知を使用する。復活の記載だけで新規ツムを作成しない。開催開始と記事の投稿日は別項目として扱い、本文の発売日がない場合は未確認にする。
+- 値の競合や目次・索引の掲載差をログに残す。登録済みの分類・初登場日・育成必要数は自動で上書きしない。育成値を訂正する場合は影響する進捗を確認して専用の移行手順を用意する。「索引掲載順」は出典の番号順、「登場日」は確認済みの日付順。出典の索引や実行時点の取得範囲を日本版の公式全件保証と見なさない。
 
-「新ツム管理」から、出典を確認した JSON / CSV を一括取り込みできる。CSV の見出しは `id,name,aliases,category,release_date,collection_order,steps,display_rule,source_url,evidence,image_url,image_license`。省略可能な列は空欄でよい。別名は `|` 区切り、段階必要数と個別％表はCSVセル内のJSON配列を使う。JSONは同じキーを持つオブジェクトの配列。
+確認済みの事実と出典URLを保存する。記事本文・画像・表の構成は掲載しない。ボイスの有無だけが期間限定の常駐ツムと、ツムそのものが限定の場合を混同しない。画像は再掲載とサムネイルの作成が認められたものに限って、160pxのWebPを生成して専用バケットに保存する。URLは内容ハッシュで固定し、キャッシュは最長1年、表示は遅延読み込みを使用する。現在、確認した公開サイトにはゲーム画像の再掲載許諾を確認できる表示がなく、当該画像を取り込んでいない。一覧は画像未確認の行でも名称で利用できる。
 
-| 項目 | 値 |
-| --- | --- |
-| ツムID | 地域版・変身・セット・チャーム・ペア・＋版を区別する安定ID。取り込み後もIDを維持する |
-| 分類 | `permanent`、`limited`、`plus`、`happiness`、`reward`、`unknown` |
-| 育成必要数 | 各SLから次のSLまでの追加体数。SL1がMAXなら `[]`、未確認なら `null` |
-| 進捗表示 | 検証済みの `floor`、`round`、`ceil` またはレベルごとの整数配列。未確認なら `null` |
-| 出典 | HTTPSの `source_url` が必須。取得日・出典側ID・比較した資料を `evidence` に記録 |
-| 画像 | HTTPSの `image_url` と利用許諾の `image_license` をセットで登録。許諾を確認した画像に限り表示 |
+- [日本版の索引](https://www.tsumtsum.app/tsum/) ／ [運営方針と権利表示](https://www.tsumtsum.app/about/)
+- [歴史的な育成必要数](https://xn--bdka7fb.jp/4139.html) ／ [権利表示](https://xn--bdka7fb.jp/privacy-policy)
+- [LINE GAME公式RSS](https://linegame-official.blog.jp/index.rdf) ／ [日本版公式告知アーカイブ](https://linegame-official.blog.jp/archives/cat_1272129.html) ／ [ゲーム利用規約](https://terms2.line.me/LGTMTM_term/sp?lang=ja)
 
-取り込み前に件数と差分を確認する。同期では既存の所持状況を変更しない。既存IDで正式名称・分類・日付・必要数等が矛盾する場合は保留する。確定済み育成必要数の変更には別途、既存育成換算体数の整合性を検討したマイグレーションが必要。名称と派生の表記が異なる場合は安定IDを照合する。同じツムの復活は、既存IDをガチャ計画のラインナップで使う。
+## 自動取得・再実行
 
-## 同期
+`data/tsum-public-sources.json` に当日確認した公開取得元・本文範囲・利用条件を記録している。取得時は robots.txt を照合し、同一ホストの間隔とレスポンス上限を持つ。エラーが起きた資料は「公開資料からの自動取得」に表示し、その資料に由来する既存データを削除しない。
 
-許諾済みの日本版JSON配信元を用意し、`TSUM_SYNC_FEED_URL` を設定する。公開サイトの転載許諾や、公式の全件APIの存在を前提としない。配信形式は `{ "schema": 1, "edition": "JP", "license": "利用条件", "license_url": "HTTPSの利用条件URL", "rows": [...] }`。名前・版・出典・取り込み許諾を確認できる更新フィードのみ接続する。HTTPリダイレクトを追わず、取得前に robots.txt を確認する。取得・検証の失敗時には既存データを維持し、「新ツム管理」に失敗を記録する。
-
-- 管理画面からの取得は、Vercel側に `TSUM_SYNC_FEED_URL` が設定済みなら「配信元を再取得」で実行する。
-- GitHub Actions の **Tsum catalog sync** は毎日12:15 JSTに起動する設定。介入が必要なときは Actions から手動実行できる。既定ブランチでマイグレーションと配信元を確認した後、リポジトリの変数 `TSUM_CATALOG_SYNC_ENABLED=true`、`TSUM_SYNC_FEED_URL`、`TSUM_SUPABASE_URL`、シークレット `TSUM_SUPABASE_SERVICE_ROLE_KEY` を設定する。今回、実運用の配信元とジョブは有効化していない。
-- 「取得・適用履歴」で追加・変更・保留・差分なし・失敗を確認する。直近の変更前後は各項目を展開する。全履歴は専用の `sync_runs` と `sync_candidates` に保存する。配信元が異常な場合はActionsのフラグを解除し、対象行の出典と変更履歴を確認してから再実行する。同期でマスタの既存行を削除する処理はない。
+- 管理画面の「公開資料を再取得」は日常用の短い実行。GitHub Actions の **Tsum catalog sync** は12:15 JSTに毎日起動し、日常の索引・新着発表を確認する。Actionsから `daily` / `bootstrap` を指定して手動実行できる。部分失敗のある実行結果もアプリとActionsに残り、失敗時はActionsの通知対象になる。
+- GitHub Actionsは既存のリポジトリシークレット `NEXT_PUBLIC_SUPABASE_URL` と `SUPABASE_SERVICE_ROLE_KEY` を使用する。ツム専用の `TSUM_SUPABASE_URL` / `TSUM_SUPABASE_SERVICE_ROLE_KEY` が設定されていれば優先する。停止時は `TSUM_CATALOG_SYNC_ENABLED=false` を設定する。
+- 初回の広範囲照合は `npm run tsum:sync -- --dry-run --mode bootstrap --detail-limit 800 --cache .cache/tsum --output /path/to/report.json` で実行する。Cache は直近24時間の取得済みHTMLを再利用する。レポートはこのアプリが公開HTMLから生成する。書き込む前に項目数と差異・保留理由を確認する。`--dry-run` を外すと、指定のSupabaseに適用する。
+- Macでの引き継ぎも同じコマンドを実行する。取得に必要なドメインは `www.tsumtsum.app`、`xn--bdka7fb.jp`、`linegame-official.blog.jp`。条件確認用は `terms2.line.me` と `www.lycorp.co.jp`。追加資料や画像ドメインは利用条件と接続許可を確認後に追加する。Cloud では初めの接続拒否後、公開設定を変更して5ドメインで実ページを照合した。LINEヤフーの公式リリースは個別に確認したが、robots.txt確認時の実行差異があるためジョブの既定経路には含めていない。
+- 外部の整理済みCSV／JSONがなくても上記の処理は動作する。手動補正には管理画面の取り込みを使用できる。画像を追加する場合の `images` 設定は `name`、`url`、`terms`、`license`、`scope: "public-rehosting"` を指定する。サムネイル作成も許可の範囲に含める。
 
 ## 配備・復旧
 
 - 最新 `main` を取得し、`git diff origin/main...HEAD`、`npm run test:supabase`、`npm run test:resume`、`npm run build -- --webpack` を確認する。必要に応じて最新の本番構成と関係するテストを比較し、公開済み機能の差分を確認する。
-- 初期マスタと配信設定が揃い、既存機能の回帰を確認してから、個人用 **NotreDameProject** に `supabase/migrations/20261227162910_tsum_collection.sql` だけを通常のマイグレーション手順で適用する。既存テーブルやプロジェクト全体の baseline を再投入しない。`tsum_private` は Data API の exposed schemas に追加せず、`public.tsum_*` のRPCだけを公開する。
+- 初期マスタの取得結果と既存機能の回帰を確認してから、個人用 **NotreDameProject** に `20261227162910_tsum_collection.sql`、`20261227171728_tsum_native_sources.sql` を順に適用する。既存テーブルやプロジェクト全体の baseline を再投入しない。`tsum_private` は Data API の exposed schemas に追加せず、`public.tsum_*` のRPCだけを公開する。
 - 管理権限のあるDB接続で、本人の既存Supabase Auth UUIDを確認して `insert into tsum_private.owners(user_id) values ('本人のAuth UUID');` を実行する。表示名・観劇用Cookieから本人IDを推定しない。作品や劇場、観劇履歴等のテーブルへのDDL・DMLは不要。
 - 個人データは「新ツム管理」から復元用JSON・育成状況CSVを保存できる。JSON復元は育成・残高・プレイ記録・ガチャ計画を置き換える。CSV復元は記載行の育成状況を置き換える。マスタID照合と件数を確認してから適用する。マスタは同じ画面でJSON出力する。運用上の全量バックアップは管理接続で `pg_dump --schema=tsum_private --format=custom` を取り、安全な管理先に保存する。
 - アプリの切り戻しはまず同期を停止し、専用ブランチのアプリ変更をrevertする。専用DBを残せば再配備後に同じデータを読める。DBを廃止する場合は専用スキーマと関数のバックアップを確認し、アプリ利用停止後に別の承認済みマイグレーションで `public.tsum_catalog()`、`public.tsum_state()`、`public.tsum_save(jsonb)`、`public.tsum_import(uuid,text,jsonb,boolean)`、`public.tsum_sync_failure(uuid,text,text)` および `tsum_private` の依存を確認して削除する。

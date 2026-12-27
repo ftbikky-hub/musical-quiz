@@ -11,7 +11,7 @@ const states = {
   unentered: "未入力", growing: "育成中", favorite: "お気に入り", recent: "最近追加",
 } as const;
 const orders = {
-  newest: "登場日が新しい順", oldest: "登場日が古い順", collection: "図鑑順", name: "名前順",
+  newest: "登場日が新しい順", oldest: "登場日が古い順", collection: "索引掲載順", name: "名前順",
   remaining: "残り体数が少ない順", most: "残り体数が多い順", high: "スキルが高い順", low: "スキルが低い順",
 } as const;
 type Filters = { q: string; category: "all" | Category; state: keyof typeof states; sort: keyof typeof orders; page: number };

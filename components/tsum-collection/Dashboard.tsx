@@ -76,7 +76,7 @@ export function Dashboard({ account, catalog, busy, save, openList, openCatalog 
         {permanent.count ? <><p className={styles.heroNumber}>{shortRange(lowerCoins, upperCoins)} <small>コイン</small></p>
           <p>登録済み分の換算 {numberLabel(lowerCoins)} コイン ／ 未入力 {numberLabel(remaining)} 種</p></> :
           <p className={styles.heroNumber}>集計待ち</p>}
-        <p className={styles.heroNote}>登録済みの常駐マスタを基準とした換算額です。期間限定の混在や開催状況によって実際の費用は変わります。</p>
+        <p className={styles.heroNote}>常駐と確認できたツムを基準にした換算額です。開催中のBOXに限定ツムが混在する場合、実際の費用は変わります。</p>
       </div>
       <dl className={styles.heroStats}>
         <div><dt>残り育成体数</dt><dd>{permanent.count ? shortRange(permanent.lower, upperKnown ? permanent.upper : null) : "—"} <small>体</small></dd></div>
@@ -87,7 +87,7 @@ export function Dashboard({ account, catalog, busy, save, openList, openCatalog 
     </section>
     {rows.length === 0 && <section className={styles.notice}><div><strong>ツムのマスタが未登録です。</strong><p>出典付きのマスタを取り込むと一覧入力と常駐集計を始められます。</p></div><button onClick={openCatalog}>新ツム管理へ</button></section>}
     {(permanent.unknown > 0 || rows.some(row => row.category === "unknown")) && <p className={styles.notice}>
-      育成数・分類の確認待ちがあります。常駐の育成数が未確定の場合、必要額の上限は表示できません。
+      分類確認待ち {numberLabel(rows.filter(tsum => tsum.category === "unknown").length)} 種は常駐ツムの集計対象外です。常駐の育成数が未確定の場合、必要額の上限は表示できません。
     </p>}
     <div className={styles.twoCols}>
       <section className={styles.panel}>
