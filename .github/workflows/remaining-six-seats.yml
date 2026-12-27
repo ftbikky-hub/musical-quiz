@@ -25,13 +25,35 @@ jobs:
       - run: pip install PyMuPDF==1.26.6 scipy==1.16.3
       - run: python scripts/review-remaining-six.py
       - run: python scripts/remaining-ariake-seats.py
+        continue-on-error: true
       - run: python scripts/remaining-mtg-seats.py
+        continue-on-error: true
       - run: python scripts/extract-sea-seats.py
+        continue-on-error: true
       - run: python scripts/remaining-sea-labels.py
+        continue-on-error: true
       - run: python scripts/remaining-canal-seats.py
+        continue-on-error: true
       - run: python scripts/extract-kyoto-seats.py
+        continue-on-error: true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: remaining-six-official-source-review
           path: seat-research/
+
+  source-svg:
+    name: Official source SVG (${{ matrix.file }})
+    needs: review
+    if: always()
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        file: ['40260057_2.pdf', '09180079.pdf', '09770019.pdf', '09050077.pdf', '09780085.pdf', '35030025.pdf']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: remaining-six-official-source-review
+          path: seat-research
+      - run: python scripts/export-seat-source-svg.py '${{ matrix.file }}'
