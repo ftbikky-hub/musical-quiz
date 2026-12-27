@@ -181,11 +181,14 @@
 .skill, .max { font-size: .81rem; font-weight: 750; }
 .max { color: var(--gold); background: var(--gold-bg); border-radius: 6px; justify-self: start; padding: 4px 6px; }
 .count, .left { font-size: .85rem; white-space: nowrap; }
-.left small:first-child { display: none; }
+.left small:first-child, .mobileCount { display: none; }
+.skillEntry { display: flex; flex-wrap: wrap; align-items: end; gap: 7px 10px; padding: 0 13px 10px; }
+.skillEntry > label { flex: 0 1 137px; }
+.skillEntry > small { padding-block: 10px; }
 .rowActions { justify-content: end; }
 .rowActions button { min-width: 44px; padding-inline: 9px; }
 .details { color: var(--accent) !important; }
-.detailGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; padding: 16px; background: var(--soft); border-top: 1px solid var(--line); }
+.detailGrid { padding: 16px; background: var(--soft); border-top: 1px solid var(--line); }
 .detailGrid input[type=number] { width: 105px; }
 .empty { padding: 28px 16px; color: var(--muted); text-align: center; }
 .pagination { justify-content: center; font-size: .83rem; }
@@ -200,19 +203,19 @@
   .navigation { gap: 0; }
   .navigation a { font-size: .79rem; padding-inline: 7px; }
   .navBar > button { flex: 0 0 auto; padding-inline: 7px; font-size: .76rem; }
-  .hero, .twoCols, .detailGrid { grid-template-columns: 1fr; }
+  .hero, .twoCols { grid-template-columns: 1fr; }
   .heroStats > div { padding: 10px; }
   .listHead { display: none; }
-  .row { grid-template-columns: minmax(45px, 1fr) minmax(40px, auto) minmax(39px, auto) auto; column-gap: 6px; row-gap: 4px; padding: 8px; }
+  .row { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 6px; row-gap: 7px; padding: 8px; }
   .identity { grid-column: 1 / -1; font-size: .95rem; }
-  .rowActions { min-width: 0; }
+  .rowActions { grid-column: 1 / -1; min-width: 0; }
   .rowActions button { font-size: .75rem; }
   .skill, .max, .count, .left { font-size: .72rem; white-space: normal; }
+  .left small:first-child, .mobileCount { display: inline; }
+  .skillEntry { padding-inline: 8px; }
+  .skillEntry > label { flex: 1 1 115px; }
 }
 @media (max-width: 390px) {
-  .row { grid-template-columns: 1fr 1fr minmax(50px,auto); }
-  .rowActions { grid-column: 1 / -1; }
-  .left small:first-child { display: inline; }
   .brand { font-size: .83rem; }
   .return { font-size: .67rem; }
 }
