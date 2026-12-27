@@ -7,7 +7,8 @@ const clean = (value: string) => value.normalize("NFC").replace(/[\s\u200b]+/g, 
 function baseKey(value: string) {
   return value.normalize("NFKC").toLowerCase()
     .replace(/[ァ-ヶ]/g, char => String.fromCharCode(char.charCodeAt(0) - 0x60))
-    .replace(/[\s・]/g, "").replace(/[〈《<]/g, "(").replace(/[〉》>]/g, ")");
+    .replace(/[\s・]/g, "").replace(/[〈《<]/g, "(").replace(/[〉》>]/g, ")")
+    .replace(/\+\(ぷらす\)$/, "+");
 }
 const editorialAliases = new Map([
   [baseKey("ナイトメアー・ビフォア・クリスマス〈セット〉"), baseKey("ナイトメアー〈セット〉")],
@@ -246,14 +247,14 @@ function guideIndex($: CheerioAPI, source: Source, page: URL, scope: string) {
     for (const cells of rows.slice(1)) {
       if (cells.length !== header.length) continue;
       const nameLink = $(cells[0]).find("a[href]").first();
-      const name = clean(nameLink.length ? nameLink.text() : $(cells[0]).text());
+      const link = sameSiteLink(nameLink.attr("href"), page);
+      const detail = link && /^\/\d+\.html$/.test(new URL(link).pathname) ? link : null;
+      const name = (detail && guideNames[new URL(detail).pathname]) || clean(nameLink.length ? nameLink.text() : $(cells[0]).text());
       const total = int($(cells[totalColumn]).text(), 1000);
       if (!validName(name) || total === null) continue;
       const finalStep = lastColumn < 0 ? null : int($(cells[lastColumn]).text(), 1000);
       const steps = finalStep !== null && prefix.length === 4 && 1 + prefix.reduce((sum, n) => sum + n, finalStep) === total
         ? [...prefix, finalStep] : null;
-      const link = sameSiteLink(nameLink.attr("href"), page);
-      const detail = link && /^\/\d+\.html$/.test(new URL(link).pathname) ? link : null;
       claims.push({ ...makeClaim(source, page, name, new Map(), detail), steps, level: lastColumn >= 0 ? 6 : null });
     }
     prefix = [];

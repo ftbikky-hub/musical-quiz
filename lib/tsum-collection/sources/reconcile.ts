@@ -105,15 +105,22 @@ export function reconcile(claims: Claim[], current: Tsum[], traces: Trace[], mod
     const categoryEvidence = [...previousClaims.filter(row => row.event !== "availability"), ...identity];
     const live = rows.filter(row => row.event === "availability" && row.category !== "unknown");
     const withdrawal = rows.find(row => row.event === "withdrawal" && row.category === "limited");
+    const savedWithdrawal = existing?.category === "limited" &&
+      previousClaims.some(row => row.event === "withdrawal" && row.category === "limited");
     const confirmedWithdrawal = withdrawal && live.every(row => row.category === "limited");
     const liveCategory = choose(live, "category", "unknown", [], false);
-    const category = confirmedWithdrawal ? "limited" : liveCategory !== "unknown" ? liveCategory :
+    const withdrawn = confirmedWithdrawal || savedWithdrawal && live.every(row => row.category === "limited");
+    const category = withdrawn ? "limited" : liveCategory !== "unknown" ? liveCategory :
       choose(categoryEvidence, "category", "unknown", conflicts, true);
     const categoryChangeFrom = existing && existing.category !== "unknown" && existing.category !== category &&
       (existing.category === "permanent" && confirmedWithdrawal || liveCategory !== "unknown") ? existing.category : undefined;
     const stepTables = evidence.filter(row => row.skillDetail);
     const steps = choose(stepTables.length ? stepTables : evidence, "steps", null, conflicts, true);
-    const level = choose(evidence, "level", null, conflicts, true);
+    // The catalog effect table can contain six generic rows for a three-level
+    // Tsum. Confirmed growth stages take precedence over that display table.
+    const knownSkillSteps = existing?.steps ?? steps;
+    const levelEvidence = knownSkillSteps === null ? evidence : evidence.filter(row => row.source !== "japanese-tsum-index");
+    const level = choose(levelEvidence, "level", null, conflicts, true);
     const collectionOrder = choose(evidence, "collectionOrder", null, conflicts, true);
     if (existing?.release_date && dated && existing.release_date !== dated) conflicts.push("登録済みの初登場日");
     if (existing && existing.category !== "unknown" && category !== "unknown" && existing.category !== category && !categoryChangeFrom) {
