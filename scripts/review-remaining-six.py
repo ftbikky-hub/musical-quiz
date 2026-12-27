@@ -27,6 +27,13 @@ for source in wanted:
  print("SIX_DIAGNOSTIC "+json.dumps({"file":source["file"],"pages":len(doc),"rect":list(page.rect),"fonts":list(collections.Counter((s["font"],round(s["size"],2)) for s in spans).items()),"text":page.get_text(),"drawingCounts":collections.Counter((round(d["rect"].width,1),round(d["rect"].height,1),len(d["items"])) for d in page.get_drawings()).most_common(25)},ensure_ascii=False),flush=True)
  pix=page.get_pixmap(matrix=fitz.Matrix(1.5,1.5),alpha=False)
  print("SIX_PREVIEW "+source["file"]+" "+base64.b64encode(pix.tobytes("jpeg",jpg_quality=85)).decode(),flush=True)
+ if source["file"]=="09180079.pdf":
+  for name,rect in [("kaat-front",(180,50,410,150)),("kaat-side",(170,75,215,300))]:
+   crop=page.get_pixmap(matrix=fitz.Matrix(8,8),clip=fitz.Rect(*rect),alpha=False)
+   print("DETAIL_PREVIEW "+name+" "+base64.b64encode(crop.tobytes("jpeg",jpg_quality=92)).decode(),flush=True)
+ if source["file"]=="35030025.pdf":
+  labels=[{"rect":list(d["rect"]),"items":len(d["items"])} for d in page.get_drawings() if d["fill"] is not None and max(d["fill"])<.4 and 3.9<d["rect"].height<5 and 1<d["rect"].width<7 and 558<d["rect"].y0<570]
+  print("CANAL_CALIBRATION "+json.dumps(sorted(labels,key=lambda d:d["rect"][0])),flush=True)
  (root/(source["file"]+".svg")).write_text(page.get_svg_image(text_as_path=True))
  (root/(source["file"]+".png")).write_bytes(pix.tobytes("png"))
 (root/"index.json").write_text(json.dumps(sources,ensure_ascii=False))
