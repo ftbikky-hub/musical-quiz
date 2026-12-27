@@ -18,6 +18,8 @@ try{
  for(const id of ids){
   const l=all.find(x=>x.id===id);await page.goto(origin+"/theater-seats");
   await page.getByLabel("作品・座席図の版",{exact:true}).selectOption(l.sourceUrl.split("/").at(-1));
+  for(const width of [390,1440]){
+   await page.setViewportSize({width,height:width===390?844:1000});
   for(const floor of [...new Set(l.seats.map(s=>s.floor))]){
    const seat=l.seats.find(s=>s.floor===floor&&s.kind!=="standing");
    const label=seat.floor+"階"+seat.row+"列"+seat.number+"番";
@@ -25,7 +27,8 @@ try{
    const button=page.getByRole("button",{name:label+"・座席",exact:true});assert.equal(await button.getAttribute("aria-pressed"),"true");await button.click();
   }
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-  await page.screenshot({path:"artifacts/production-seats/iphone-"+id+".png",fullPage:true});
+  await page.screenshot({path:"artifacts/production-seats/"+width+"-"+id+".png",fullPage:true});
+  }
   console.log("PRODUCTION_SEAT_EDITION_OK "+id+" seats="+l.seats.length);
  }
  await page.setViewportSize({width:1440,height:1000});await page.screenshot({path:"artifacts/production-seats/desktop.png",fullPage:true});

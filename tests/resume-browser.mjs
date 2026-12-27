@@ -259,6 +259,11 @@ try{
   await p.getByLabel("座席図の倍率",{exact:true}).selectOption("3");
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,id+" phone zoom stays within the map");
   await p.screenshot({path:"artifacts/resume/iphone-"+id+".png",fullPage:true});
+  await p.setViewportSize({width:1440,height:1000});
+  await p.getByRole("button",{name:"座席を検索",exact:true}).click();
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,id+" desktop map stays contained");
+  await p.screenshot({path:"artifacts/resume/desktop-"+id+".png",fullPage:true});
+  await p.setViewportSize({width:390,height:844});
   const preferred=id==="kyoto-robot-09780085"?layout.seats.filter(s=>s.floor==="2"&&s.row==="2G"&&["0","1"].includes(s.number)):layout.seats.filter(s=>s.floor==="1"&&s.kind!=="standing").slice(0,2);
   assert.equal(preferred.length,2);
   const targetPlanId=cid(800+addedIds.indexOf(id)),sourceUid="calendar-"+id;
@@ -284,6 +289,11 @@ try{
    const seat=preferred[index];await page.getByLabel("座席マップの階",{exact:true}).selectOption(seat.floor);
    await page.getByRole("button",{name:seat.floor+"階"+seat.row+"列"+seat.number+"番・登録済み（"+who+"）",exact:true}).waitFor();
   }
+  await page.setViewportSize({width:1440,height:1000});
+  await page.getByRole("button",{name:"選択した座席を保存",exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,id+" desktop plan picker stays contained");
+  await page.screenshot({path:"artifacts/resume/desktop-plan-"+id+".png",fullPage:true});
+  await page.setViewportSize({width:390,height:844});
   assert.equal(plans.find(p=>p.id===targetPlanId).source_uid,sourceUid,id+" seat saving preserves calendar provenance");
   assert.equal(rows[0].paid_amount,10000,id+" existing payment untouched");
   assert.equal(rows.length,savedCount,id+" selecting seats creates no attendance record");
