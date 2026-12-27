@@ -17,7 +17,7 @@ for b in page.get_text("rawdict")["blocks"]:
   for span in line["spans"]:
    size=span["size"];text=decode("".join(c["c"] for c in span["chars"])).strip()
    if 9.4<size<9.9 and text.isdecimal() and 1<=int(text)<=30 and visible(span["origin"],u,size):labels.append({"row":text,"origin":span["origin"]})
-   if not 7.0<size<7.3:continue
+   if not 6.6<size<7.4:continue
    chars=[dict(c,text=decode(c["c"])) for c in span["chars"] if decode(c["c"]).isdecimal()]
    groups=[]
    for c in chars:
@@ -30,6 +30,8 @@ for b in page.get_text("rawdict")["blocks"]:
     if not any(visible(c["origin"],u,size) for _,c in group):continue
     first=group[0][1]["origin"];last=group[-1][1]["origin"]
     points=[(first[0]-v[0]*size*.8-u[0],first[1]-v[1]*size*.8-u[1]),(last[0]-v[0]*size*.8+u[0]*size*.55,last[1]-v[1]*size*.8+u[1]*size*.55),(last[0]+v[0]+u[0]*size*.55,last[1]+v[1]+u[1]*size*.55),(first[0]+v[0]-u[0],first[1]+v[1]-u[1])]
+    cx=sum(p[0] for p in points)/4;cy=sum(p[1] for p in points)/4
+    if sum(gray(cx+(x-cx)*v,cy+(y-cy)*v)>100 for x,y in points for v in (.55,.85))<3:continue
     words.append({"number":text,"origin":first,"u":u,"points":points,"size":size})
 ys=sorted(set(round(w["origin"][1],2) for w in words))
 gap=max(zip(ys,ys[1:]),key=lambda p:p[1]-p[0]);split=sum(gap)/2
@@ -57,7 +59,7 @@ for floor in (1,2):
    scores=sorted((abs(p-sum(l["origin"][i]*v[i] for i in (0,1))-offset),l["row"]) for l in adjacent)
    if scores[0][0]>4:raise RuntimeError("Unmatched visible seat label")
    row=scores[0][1]
-   if floor==1 and row=="22" and block==1 and w["number"] in ("1","2"):continue
+   if floor==1 and row=="22" and block==1 and int(w["number"])<18:continue # official rear wheelchair bay replaces seats 14–17
    actual.append((row,w["number"]))
    output.append({"floor":str(floor),"row":row,"number":w["number"],"block":str(block+1),"points":w["points"]})
   print("SEA_TEXT_ROW_REVIEW "+json.dumps({"floor":floor,"block":block,"cuts":cuts,"offset":offset,"rows":sorted(set(row for row,n in actual),key=int),"seats":actual}),flush=True)
