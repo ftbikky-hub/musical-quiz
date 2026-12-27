@@ -82,27 +82,26 @@ export function maxCopies(steps: Tsum["steps"]) {
 }
 
 export function skillAt(tsum: Pick<Tsum, "steps" | "display_rule">, copies: number | null) {
-  if (copies === null || copies === 0) return { level: 0, percent: null, max: false };
-  if (tsum.steps === null) return { level: 1, percent: copies === 1 ? 0 : null, max: false };
+  if (copies === null || copies === 0) return { level: 0, percent: null, max: false, estimated: false };
+  if (tsum.steps === null) return { level: 1, percent: copies === 1 ? 0 : null, max: false, estimated: false };
   let remaining = copies - 1;
   for (const [index, step] of tsum.steps.entries()) {
     if (remaining < step) {
       const rule = tsum.display_rule;
       const fraction = remaining * 100 / step;
-      const percent = remaining === 0 ? 0 : Array.isArray(rule) ? rule[index][remaining] :
-        rule === null ? null : Math[rule](fraction);
-      return { level: index + 1, percent, max: false };
+      const percent = Array.isArray(rule) ? rule[index][remaining] : Math[rule ?? "floor"](fraction);
+      return { level: index + 1, percent, max: false, estimated: rule === null && !Number.isInteger(fraction) };
     }
     remaining -= step;
   }
-  return { level: tsum.steps.length + 1, percent: null, max: true };
+  return { level: tsum.steps.length + 1, percent: 100, max: true, estimated: false };
 }
 
 export function skillLabel(tsum: Pick<Tsum, "steps" | "display_rule">, copies: number | null) {
   if (copies === null) return "未入力";
   if (!copies) return "未所持";
-  const { level, percent, max } = skillAt(tsum, copies);
-  return max ? `SL${level} MAX` : `SL${level}${percent === null ? "" : ` ${percent}%`}`;
+  const { level, percent, max, estimated } = skillAt(tsum, copies);
+  return max ? `SL${level} MAX` : `SL${level}${percent === null ? "" : ` ${estimated ? "約" : ""}${percent}%`}`;
 }
 
 export function skillOptions(tsum: Tsum, level: number) {
@@ -111,6 +110,21 @@ export function skillOptions(tsum: Tsum, level: number) {
     const copies = upto + i;
     return { copies, ...skillAt(tsum, copies) };
   });
+}
+
+export function skillPercentChoices(tsum: Tsum, level: number) {
+  const choices = new Map<number, { percent: number; copies: number[]; estimated: boolean; max: boolean }>();
+  for (const state of skillOptions(tsum, level)) {
+    if (state.percent === null) continue;
+    const option = choices.get(state.percent);
+    if (option) {
+      option.copies.push(state.copies);
+      option.estimated ||= state.estimated;
+    } else {
+      choices.set(state.percent, { percent: state.percent, copies: [state.copies], estimated: state.estimated, max: state.max });
+    }
+  }
+  return Array.from(choices.values()).sort((a, b) => a.percent - b.percent);
 }
 
 export function collectionTotals(catalog: Tsum[], progress: Account["progress"], category?: Category) {

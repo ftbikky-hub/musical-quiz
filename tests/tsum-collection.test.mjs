@@ -5,7 +5,8 @@ import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { fetchCatalogFeed, parseCatalog } from "../lib/tsum-collection/catalog.ts";
 import { binomialTail, evaluate, pickupTail, simulateExclusions } from "../lib/tsum-collection/gacha.ts";
-import { collectionTotals, emptyWallet, maxCopies, playStats, searchKey, skillAt, skillLabel, skillOptions } from "../lib/tsum-collection/model.ts";
+import { applyProgress, collectionTotals, emptyWallet, maxCopies, playStats, searchKey, skillAt, skillLabel,
+  skillOptions, skillPercentChoices } from "../lib/tsum-collection/model.ts";
 
 const match = (actual, expected, epsilon = 1e-9) => assert.ok(Math.abs(actual - expected) < epsilon, `${actual} vs ${expected}`);
 const row = (id, name, extra = {}) => ({
@@ -29,13 +30,39 @@ test("growth steps, rounding, unentered and nonstandard maxima are distinct", ()
   const custom = row("custom", "SL2上限", { steps: [6], display_rule: [[0, 17, 33, 50, 67, 83]] });
   assert.equal(skillAt(custom, 2).percent, 17);
   assert.equal(skillAt({ ...custom, display_rule: "floor" }, 2).percent, 16);
-  assert.equal(skillAt({ ...custom, display_rule: null }, 2).percent, null);
+  assert.equal(skillLabel({ ...custom, display_rule: null }, 2), "SL1 約16%");
   assert.equal(skillOptions(custom, 1).find(o => o.percent === 50).copies, 4);
   assert.equal(searchKey(" Ａ スティッチ＋ "), "aすてぃっち+");
   const partial = [example, row("waiting", "未入力"), row("unknown", "不明", { steps: null, display_rule: null }),
     row("limited", "限定", { category: "limited" }), row("plus", "プラス", { category: "plus" })];
   assert.deepEqual(collectionTotals(partial, { example: progress(3) }, "permanent"),
     { count: 3, entered: 1, maxed: 0, unknown: 1, lower: 33, upper: 69 });
+});
+
+test("Lady's in-game SL5 66% reverses to 24 copies and follows both step buttons", () => {
+  const lady = row("lady", "レディ", { steps: [2, 3, 4, 6, 12] });
+  const fromPercent = skillPercentChoices(lady, 5).find(choice => choice.percent === 66);
+  assert.deepEqual(fromPercent?.copies, [24]);
+  assert.equal(skillLabel(lady, 24), "SL5 66%");
+  assert.equal(maxCopies(lady.steps), 28);
+  assert.equal(collectionTotals([lady], { lady: progress(24) }).lower, 4);
+  assert.equal(collectionTotals([lady], { lady: progress(24) }).upper, 4);
+  const incremented = applyProgress(lady, progress(24), { type: "delta", amount: 1 });
+  assert.equal(skillLabel(lady, incremented.copies), "SL5 75%");
+  assert.equal(collectionTotals([lady], { lady: incremented }).upper, 3);
+  assert.equal(applyProgress(lady, incremented, { type: "delta", amount: -1 }).copies, 24);
+  assert.equal(skillLabel(lady, applyProgress(lady, progress(27), { type: "delta", amount: 1 }).copies), "SL6 MAX");
+  assert.deepEqual(skillPercentChoices(lady, 6), [{ percent: 100, copies: [28], estimated: false, max: true }]);
+});
+
+test("SL and percentage group candidates without picking a copy count", () => {
+  const repeated = row("repeated", "同じ進捗率", { steps: [3], display_rule: [[0, 33, 33]] });
+  assert.deepEqual(skillPercentChoices(repeated, 1), [
+    { percent: 0, copies: [1], estimated: false, max: false },
+    { percent: 33, copies: [2, 3], estimated: false, max: false },
+  ]);
+  const unknown = row("unknown", "育成数不明", { steps: null, display_rule: null });
+  assert.deepEqual(skillPercentChoices(unknown, 1), [{ percent: 0, copies: [1], estimated: false, max: false }]);
 });
 
 test("fixed odds and finite stock match independently calculated probabilities", () => {
