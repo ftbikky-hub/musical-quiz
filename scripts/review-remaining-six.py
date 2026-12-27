@@ -48,6 +48,8 @@ for source in wanted:
    crop=page.get_pixmap(matrix=fitz.Matrix(10,10),clip=fitz.Rect(*rect),alpha=False)
    print("DETAIL_PREVIEW "+name+" "+base64.b64encode(crop.tobytes("jpeg",jpg_quality=92)).decode(),flush=True)
  if source["file"]=="35030025.pdf":
+  crop=page.get_pixmap(matrix=fitz.Matrix(8,8),clip=fitz.Rect(230,265,380,455),alpha=False)
+  print("DETAIL_PREVIEW canal-centre "+base64.b64encode(crop.tobytes("jpeg",jpg_quality=92)).decode(),flush=True)
   labels=[{"rect":list(d["rect"]),"items":len(d["items"])} for d in page.get_drawings() if d["fill"] is not None and max(d["fill"])<.4 and 3.9<d["rect"].height<5 and 1<d["rect"].width<7 and 558<d["rect"].y0<570]
   print("CANAL_CALIBRATION "+json.dumps(sorted(labels,key=lambda d:d["rect"][0])),flush=True)
  (root/(source["file"]+".svg")).write_text(page.get_svg_image(text_as_path=True))
