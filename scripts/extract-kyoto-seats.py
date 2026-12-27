@@ -98,6 +98,7 @@ for d in drawings:
  polygons.append(g)
 numbered=[];unknown=[]
 for p in polygons:
+ if p["center"][1]<90:continue # official stage overlay covers the old A-row objects
  cx,cy=p["center"]
  if sum(gray(cx+(x-cx)*v,cy+(y-cy)*v)>100 for x,y in p["points"] for v in (.35,.55,.75))<5:continue
  chars=sorted([g for g in glyphs if within(((g["rect"].x0+g["rect"].x1)/2,(g["rect"].y0+g["rect"].y1)/2),p["points"])],key=lambda g:g["rect"].x0)

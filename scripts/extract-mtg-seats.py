@@ -91,7 +91,9 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
        if char["c"] not in digits:continue
        matches=[p for p in polygons if inside(((char["bbox"][0]+char["bbox"][2])/2,(char["bbox"][1]+char["bbox"][3])/2),p["points"])]
        if len(matches)==1:matches[0]["chars"].append({"text":digits[char["c"]],"origin":char["origin"],"dir":line["dir"]})
-       else:unassigned.append(char)
+       else:
+        unassigned.append(char)
+        if char["c"]=="４":print("MTG_FULLWIDTH_ASSIGNMENT "+json.dumps({"bbox":char["bbox"],"origin":char["origin"],"matches":[p["center"] for p in matches]}),flush=True)
   numbered=[]
   for poly in polygons:
    if not poly["chars"]:continue
