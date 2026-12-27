@@ -46,7 +46,7 @@ for source in json.loads(Path("seat-research/index.json").read_text()):
   doc=fitz.open("seat-research/"+source["file"])
   import math
   autumn=True
-  seat_size=(5.6,6.1)
+  seat_size=(5.0,6.1)
   label_size=(6.8,7.2)
   page=doc[0]
   codes={c["c"] for b in page.get_text("rawdict")["blocks"] for l in b.get("lines",[]) for s in l["spans"] if seat_size[0]<s["size"]<seat_size[1] for c in s["chars"] if 0xf000<=ord(c["c"])<0xffff}
