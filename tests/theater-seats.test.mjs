@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
-import {seatKey,seatVisits,matchesPerformance} from "../lib/theater-seats/model.ts";
+import {seatKey,seatVisits,matchesPerformance,parseSeatSearch} from "../lib/theater-seats/model.ts";
 const layouts=JSON.parse(await readFile(new URL("../lib/theater-seats/official-layouts.json",import.meta.url),"utf8"));
 test("reviewed official layouts retain unique physical seat identities, source hashes and real aisle gaps",()=>{
  assert.ok(layouts.length>=1);
@@ -65,4 +65,11 @@ test("Maihama uses printed normal ranges and keeps wheelchair bays and covered b
  assert.ok(!matchesPerformance(l,"美女と野獣","舞浜アンフィシアター"));
  const keys=new Set(l.seats.map(s=>seatKey(s.floor,s.row,s.number)));
  assert.ok(l.unavailableSeats.every(s=>!keys.has(seatKey(s.floor,s.row,s.number))));
+});
+
+test("seat searches preserve literal mixed column names, zero and full-width ticket text",()=>{
+ assert.deepEqual(parseSeatSearch("２階２ｇ列０番","1"),{floor:"2",row:"2G",number:"0"});
+ assert.deepEqual(parseSeatSearch("A1列11番","2"),{floor:"2",row:"A1",number:"11"});
+ assert.deepEqual(parseSeatSearch("3階L2列20番","1"),{floor:"3",row:"L2",number:"20"});
+ assert.equal(parseSeatSearch("1階3列", "1"),null);assert.equal(parseSeatSearch("不明","1"),null);
 });
