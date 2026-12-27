@@ -17,6 +17,8 @@ jobs:
           python-version: '3.12'
       - run: pip install PyMuPDF==1.26.6
       - run: python scripts/review-remaining-six.py
+      - run: python scripts/extract-ariake-seats.py
+      - run: python scripts/extract-mtg-seats.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
