@@ -13,8 +13,9 @@ export type Source = {
   minRows?: number;
   bootstrapOnly?: boolean;
   detailLimit?: number;
+  extraDetails?: string[];
   archivePages?: number;
-  adapter?: "jp-catalog" | "skill-guide" | "line-news" | "happiness-guide";
+  adapter?: "jp-catalog" | "skill-guide" | "line-news" | "happiness-guide" | "premium-guide" | "monthly-guide";
 };
 
 export type Claim = {
@@ -23,10 +24,11 @@ export type Claim = {
   source: string;
   authority: Source["authority"];
   url: string;
-  event: "catalog" | "debut" | "return";
+  event: "catalog" | "debut" | "return" | "availability" | "withdrawal";
   date: string | null;
   category: Category;
   steps: number[] | null;
+  skillDetail?: true;
   level: number | null;
   collectionOrder: number | null;
   detail: string | null;
@@ -50,9 +52,9 @@ export type ImagePermission = {
 };
 
 export type SourcePolicy = { sources: Source[]; images: ImagePermission[] };
-export type Proof = Pick<Claim, "source" | "publisher" | "url" | "event" | "date" | "category" | "steps" | "level" | "collectionOrder">;
+export type Proof = Pick<Claim, "source" | "publisher" | "url" | "event" | "date" | "category" | "steps" | "level" | "collectionOrder" | "skillDetail">;
 export type Trace = { id: string; skillMax: number | null; lastReturn: string | null; proofs: Proof[]; conflicts: string[] };
-export type Update = Tsum & { trace?: Trace };
+export type Update = Tsum & { trace?: Trace; categoryChangeFrom?: Category };
 
 export type AcquisitionReport = {
   id: string;

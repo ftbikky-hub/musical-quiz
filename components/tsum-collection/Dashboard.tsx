@@ -52,6 +52,8 @@ export function Dashboard({ account, catalog, busy, save, openList, openCatalog 
   const rows = catalog.rows;
   const totals = collectionTotals(rows, account.progress);
   const permanent = collectionTotals(rows, account.progress, "permanent");
+  const fromZero = collectionTotals(rows, {}, "permanent");
+  const unclassified = rows.filter(row => row.category === "unknown").length;
   const wallet = account.wallet;
   const remaining = permanent.count - permanent.entered;
   const upperKnown = permanent.unknown === 0;
@@ -73,6 +75,7 @@ export function Dashboard({ account, catalog, busy, save, openList, openCatalog 
       <div>
         <p className={styles.kicker}>通常プレミアムBOX</p>
         <h1>常駐ツム完売まで</h1>
+        {(unclassified > 0 || !upperKnown) && <p><strong>暫定集計</strong></p>}
         {permanent.count ? <><p className={styles.heroNumber}>{shortRange(lowerCoins, upperCoins)} <small>コイン</small></p>
           <p>登録済み分の換算 {numberLabel(lowerCoins)} コイン ／ 未入力 {numberLabel(remaining)} 種</p></> :
           <p className={styles.heroNumber}>集計待ち</p>}
@@ -81,13 +84,14 @@ export function Dashboard({ account, catalog, busy, save, openList, openCatalog 
       <dl className={styles.heroStats}>
         <div><dt>残り育成体数</dt><dd>{permanent.count ? shortRange(permanent.lower, upperKnown ? permanent.upper : null) : "—"} <small>体</small></dd></div>
         <div><dt>常駐のスキルMAX</dt><dd>{numberLabel(permanent.maxed)} <small>/ {numberLabel(permanent.count)} 種</small></dd></div>
-        <div><dt>完了未確認</dt><dd>{numberLabel(permanent.count - permanent.maxed)} <small>種</small></dd></div>
+        <div><dt>全ツム未所持から</dt><dd>{permanent.count ? shortRange(fromZero.upper * price, upperKnown ? fromZero.upper * price : null) : "—"} <small>コイン</small></dd></div>
         <div><dt>保有コイン</dt><dd>{numberLabel(wallet.coins)}</dd></div>
       </dl>
     </section>
     {rows.length === 0 && <section className={styles.notice}><div><strong>ツムのマスタが未登録です。</strong><p>出典付きのマスタを取り込むと一覧入力と常駐集計を始められます。</p></div><button onClick={openCatalog}>新ツム管理へ</button></section>}
-    {(permanent.unknown > 0 || rows.some(row => row.category === "unknown")) && <p className={styles.notice}>
-      分類確認待ち {numberLabel(rows.filter(tsum => tsum.category === "unknown").length)} 種は常駐ツムの集計対象外です。常駐の育成数が未確定の場合、必要額の上限は表示できません。
+    {(permanent.unknown > 0 || unclassified > 0) && <p className={styles.notice}>
+      {unclassified > 0 && `分類確認待ち ${numberLabel(unclassified)} 種は集計対象外です。`}
+      {permanent.unknown > 0 && `常駐 ${numberLabel(permanent.unknown)} 種は育成数確認待ちです。表示額は確認済み分の下限です。`}
     </p>}
     <div className={styles.twoCols}>
       <section className={styles.panel}>

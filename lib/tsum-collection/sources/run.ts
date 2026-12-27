@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import sharp from "sharp";
-import { type Tsum } from "../model.ts";
+import { jpDate, type Tsum } from "../model.ts";
 import { acquireSource, makeFetcher, parseSourcePolicy } from "./acquire.ts";
 import { identityKey as searchKey } from "./html.ts";
 import { catalogCoverage, projectedCatalog, reconcile } from "./reconcile.ts";
@@ -85,11 +85,20 @@ export async function runNativeCatalog(options: {
         group.push(await acquireSource(source, fetcher, {
           limit: options.detailLimit,
           knownName: name => known.has(searchKey(name)),
+          detailPriority: claim => {
+            const row = known.get(searchKey(claim.name));
+            return source.adapter === "premium-guide" && claim.category === "unknown" ? 4 :
+              claim.category === "permanent" && row?.steps == null ? 3 :
+              row?.steps == null ? 2 : row.category === "unknown" ? 1 : 0;
+          },
           knownDetail: claim => {
             if (mode === "bootstrap") return false;
             const row = known.get(searchKey(claim.name));
             if (!row) return false;
             const trace = traces.get(row.id);
+            if (source.adapter === "premium-guide" && claim.category === "unknown") {
+              return Boolean(trace?.proofs.some(proof => proof.event === "withdrawal" && proof.url === claim.detail));
+            }
             const incomplete = row.release_date === null || row.steps === null || row.category === "unknown";
             const slot = createHash("sha256").update(row.id).digest()[0] % 31;
             if (incomplete && slot === revisitSlot) return false;
@@ -101,7 +110,8 @@ export async function runNativeCatalog(options: {
     }));
     for (const acquired of results.flat()) {
       report.sources.push(acquired.result);
-      claims.push(...acquired.claims);
+      const today = jpDate(new Date(startedAt));
+      claims.push(...acquired.claims.filter(row => row.date === null || row.date <= today));
     }
     const result = reconcile(claims, state.rows, state.traces, mode);
     const tracesNext = new Map(state.traces.map(trace => [trace.id, trace]));
@@ -115,18 +125,25 @@ export async function runNativeCatalog(options: {
     if (!sourcesOk) throw new Error("すべての取得元で取得に失敗しました。");
     if (db && options.imageLimit) updates = await attachImages(policy, state.rows, updates, db, options.imageLimit, fetcher, report);
     if (db) {
-      for (let offset = 0; offset < updates.length; offset += 120) {
-        const { data, error } = await db.rpc("tsum_native_apply", {
-          run_id: crypto.randomUUID(), source: `公開資料からの取得 · ${report.id}`, entries: updates.slice(offset, offset + 120),
-        });
-        if (error) {
-          report.errors.push(`保存に失敗（${offset + 1}件目から）· ${error.message}`);
-          break;
+      // Classification changes use a separate compare-and-update RPC so the
+      // same transaction can record the evidence and preserve the owned copies.
+      for (const [rpc, batch] of [
+        ["tsum_native_reclassify", updates.filter(row => row.categoryChangeFrom)],
+        ["tsum_native_apply", updates.filter(row => !row.categoryChangeFrom)],
+      ] as const) {
+        for (let offset = 0; offset < batch.length; offset += 120) {
+          const { data, error } = await db.rpc(rpc, {
+            run_id: crypto.randomUUID(), source: `公開資料からの取得 · ${report.id}`, entries: batch.slice(offset, offset + 120),
+          });
+          if (error) {
+            report.errors.push(`${rpc} · 保存に失敗（${offset + 1}件目から）· ${error.message}`);
+            break;
+          }
+          report.additions += data.added;
+          report.changes += data.changed;
+          report.held += data.held;
+          report.unchanged += data.skipped;
         }
-        report.additions += data.added;
-        report.changes += data.changed;
-        report.held += data.held;
-        report.unchanged += data.skipped;
       }
       const persisted = await readState(db);
       report.coverage = catalogCoverage(persisted.rows, persisted.traces);

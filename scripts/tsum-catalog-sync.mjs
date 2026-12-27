@@ -40,7 +40,7 @@ if (values.cache) {
   } };
 }
 const { report, entries } = await runNativeCatalog({ mode, db, policy, fetcher,
-  detailLimit: limit(values["detail-limit"], mode === "bootstrap" ? 30 : 6, 800),
+  detailLimit: limit(values["detail-limit"], mode === "bootstrap" ? 30 : 10, 800),
   imageLimit: limit(values["image-limit"], mode === "bootstrap" ? 30 : 6, 300) });
 console.log(JSON.stringify(report, null, 2));
 if (values.output) await writeFile(values.output, JSON.stringify({ report, entries }, null, 2) + "\n");

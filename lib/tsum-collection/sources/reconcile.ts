@@ -25,8 +25,8 @@ function choose<K extends keyof Claim>(group: Claim[], field: K, absent: Claim[K
   return absent;
 }
 
-const proofOf = ({ source, publisher, url, event, date, category, steps, level, collectionOrder }: Claim): Proof =>
-  ({ source, publisher, url, event, date, category, steps, level, collectionOrder });
+const proofOf = ({ source, publisher, url, event, date, category, steps, level, collectionOrder, skillDetail }: Claim): Proof =>
+  ({ source, publisher, url, event, date, category, steps, level, collectionOrder, ...(skillDetail ? { skillDetail } : {}) });
 
 export function catalogCoverage(rows: Tsum[], traces: Trace[]): AcquisitionReport["coverage"] {
   const category = Object.fromEntries(Object.keys(categories).map(key => [key, 0])) as Record<Category, number>;
@@ -99,13 +99,26 @@ export function reconcile(claims: Claim[], current: Tsum[], traces: Trace[], mod
     })) ?? [];
     const evidence = [...previousClaims, ...identity];
     const conflicts: string[] = [];
-    const dated = choose(evidence, "date", null, conflicts, true);
-    const category = choose(evidence, "category", "unknown", conflicts, true);
-    const steps = choose(evidence, "steps", null, conflicts, true);
+    const dated = choose(evidence.filter(row => row.event !== "availability" && row.event !== "withdrawal"), "date", null, conflicts, true);
+    // The current roster is compared with other evidence. Old roster snapshots
+    // stay in the trace but cannot classify a row based on an outdated listing.
+    const categoryEvidence = [...previousClaims.filter(row => row.event !== "availability"), ...identity];
+    const live = rows.filter(row => row.event === "availability" && row.category !== "unknown");
+    const withdrawal = rows.find(row => row.event === "withdrawal" && row.category === "limited");
+    const confirmedWithdrawal = withdrawal && live.every(row => row.category === "limited");
+    const liveCategory = choose(live, "category", "unknown", [], false);
+    const category = confirmedWithdrawal ? "limited" : liveCategory !== "unknown" ? liveCategory :
+      choose(categoryEvidence, "category", "unknown", conflicts, true);
+    const categoryChangeFrom = existing && existing.category !== "unknown" && existing.category !== category &&
+      (existing.category === "permanent" && confirmedWithdrawal || liveCategory !== "unknown") ? existing.category : undefined;
+    const stepTables = evidence.filter(row => row.skillDetail);
+    const steps = choose(stepTables.length ? stepTables : evidence, "steps", null, conflicts, true);
     const level = choose(evidence, "level", null, conflicts, true);
     const collectionOrder = choose(evidence, "collectionOrder", null, conflicts, true);
     if (existing?.release_date && dated && existing.release_date !== dated) conflicts.push("登録済みの初登場日");
-    if (existing && existing.category !== "unknown" && category !== "unknown" && existing.category !== category) conflicts.push("登録済みの分類");
+    if (existing && existing.category !== "unknown" && category !== "unknown" && existing.category !== category && !categoryChangeFrom) {
+      conflicts.push("登録済みの分類");
+    }
     if (existing?.steps && steps && JSON.stringify(existing.steps) !== JSON.stringify(steps)) conflicts.push("登録済みの育成必要数");
     if (existing?.collection_order && collectionOrder && existing.collection_order !== collectionOrder) conflicts.push("登録済みの図鑑順");
     if (level !== null && steps !== null && steps.length + 1 !== level) conflicts.push("スキル上限と必要体数の不整合");
@@ -120,13 +133,17 @@ export function reconcile(claims: Claim[], current: Tsum[], traces: Trace[], mod
     const uniqueProofs = Array.from(new Map(allProofs.map(item => [JSON.stringify(item), item])).values());
     // Prefer current evidence and retain the first known records from independent publishers.
     const newestByPublisher = new Map(uniqueProofs.filter(item => item.event !== "return").map(item => [item.publisher, item]));
-    const keepProofs = Array.from(new Set([...newestByPublisher.values(), ...uniqueProofs.slice(-24)])).slice(0, 36);
+    const currentAvailability = rows.filter(row => row.event === "withdrawal" || row.event === "availability").map(proofOf);
+    const keepProofs = Array.from(new Map([...currentAvailability, ...newestByPublisher.values(), ...uniqueProofs.slice(-24)]
+      .map(item => [JSON.stringify(item), item])).values()).slice(0, 36);
     const lastReturn = [...appearances.flatMap(row => row.date ? [row.date] : []), ...(oldTrace?.lastReturn ? [oldTrace.lastReturn] : [])].sort().at(-1) ?? null;
     const knownSteps = existing?.steps ?? safeSteps;
     const trace = { id, skillMax: knownSteps !== null ? knownSteps.length + 1 : oldTrace?.skillMax ?? level,
       lastReturn, proofs: keepProofs, conflicts: normalizedConflicts };
     updates.push({
-      id, name, aliases: existing?.aliases ?? Array.from(new Set(rows.map(row => row.name).filter(alias => alias !== name))).slice(0, 40), category: existing && existing.category !== "unknown" ? existing.category : category,
+      id, name, aliases: existing?.aliases ?? Array.from(new Set(rows.map(row => row.name).filter(alias => alias !== name))).slice(0, 40),
+      category: existing && existing.category !== "unknown" && !categoryChangeFrom ? existing.category : category,
+      ...(categoryChangeFrom ? { categoryChangeFrom, updated_at: existing?.updated_at } : {}),
       release_date: existing?.release_date ?? dated, collection_order: existing?.collection_order ?? collectionOrder,
       steps: knownSteps, display_rule: existing?.display_rule ?? null, source_url: existing?.source_url ?? leading.url,
       evidence: existing?.evidence ?? sources.join(" ").slice(0, 2000),
