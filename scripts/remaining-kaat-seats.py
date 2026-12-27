@@ -163,7 +163,7 @@ for floor in (1,2,3):
   gap=max(range(len(vals)-1),key=lambda i:vals[i+1]-vals[i]);cut=(vals[gap]+vals[gap+1])/2
   for c in ordered:
    outer=(c["center"][0]-slope*c["center"][1]<cut)==(direction=="L")
-   row=direction+("2" if outer else "1")
+   row=("" if floor==1 else "A" if floor==2 else "B")+direction+("2" if outer else "1")
    seats.append({"floor":str(floor),"row":row,"number":c["number"],"block":row,"points":c["points"],"path":c["path"],"kind":"standing" if floor>1 and outer else "seat"})
 print("KAAT_SIDE_REVIEW "+json.dumps([{"floor":s["floor"],"row":s["row"],"number":s["number"],"kind":s["kind"]} for s in seats if s["row"][0] in "LR"]),flush=True)
 keys=[(s["floor"],s["row"],s["number"]) for s in seats]
