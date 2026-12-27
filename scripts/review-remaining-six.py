@@ -37,6 +37,9 @@ for source in wanted:
  if source["file"]=="09050077.pdf":
   crop=page.get_pixmap(matrix=fitz.Matrix(8,8),clip=fitz.Rect(100,225,255,315),alpha=False)
   print("DETAIL_PREVIEW sea-left12 "+base64.b64encode(crop.tobytes("jpeg",jpg_quality=92)).decode(),flush=True)
+  for name,rect in [("sea-rear-left",(100,690,245,795)),("sea-rear-right",(405,690,540,795))]:
+   rear=page.get_pixmap(matrix=fitz.Matrix(8,8),clip=fitz.Rect(*rect),alpha=False)
+   print("DETAIL_PREVIEW "+name+" "+base64.b64encode(rear.tobytes("jpeg",jpg_quality=92)).decode(),flush=True)
   print("SEA_DETAIL_TEXT "+json.dumps([s for b in page.get_text("dict")["blocks"] for l in b.get("lines",[]) for s in l["spans"] if 100<s["origin"][0]<255 and 225<s["origin"][1]<315]),flush=True)
   print("SEA_DETAIL_DRAW "+json.dumps([{"rect":list(d["rect"]),"fill":d["fill"],"stroke":d["color"],"items":len(d["items"])} for d in page.get_drawings() if d["rect"].intersects(fitz.Rect(105,245,130,275))]),flush=True)
   print("SEA_TEXT_TRACE "+json.dumps([{"size":t["size"],"seqno":t["seqno"],"dir":list(t["dir"]),"chars":[[c[0],list(c[2])] for c in t["chars"]]} for t in page.get_texttrace() if t["bbox"][0]<235 and 225<t["bbox"][1]<300]),flush=True)
