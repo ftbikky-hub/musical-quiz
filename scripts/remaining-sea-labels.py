@@ -20,6 +20,7 @@ for b in page.get_text("rawdict")["blocks"]:
    size=span["size"];text=decode("".join(c["c"] for c in span["chars"])).strip()
    if 9.4<size<9.9 and text.isdecimal() and 1<=int(text)<=30 and visible(span["origin"],u,size):labels.append({"row":text,"origin":span["origin"]})
    if 7.4<size<9.4:print("SEA_FONT_REVIEW "+json.dumps({"size":size,"text":text,"origin":span["origin"]}),flush=True)
+   if 6.6<size<8.2 and (size<7 or 100<span["origin"][0]<235 and 235<span["origin"][1]<290):print("SEA_RAW_REVIEW "+json.dumps({"size":size,"text":text,"origin":span["origin"],"u":u}),flush=True)
    if not 6.6<size<8.2:continue
    chars=[dict(c,text=decode(c["c"])) for c in span["chars"] if decode(c["c"]).isdecimal()]
    groups=[]
@@ -61,7 +62,9 @@ for floor in (1,2):
   for w in members:
    v=(-w["u"][1],w["u"][0]);p=sum(w["origin"][i]*v[i] for i in (0,1))
    scores=sorted((abs(p-sum(l["origin"][i]*v[i] for i in (0,1))-offset),l["row"]) for l in adjacent)
-   if scores[0][0]>4:raise RuntimeError("Unmatched visible seat label")
+   if scores[0][0]>4:
+    print("SEA_UNMATCHED "+json.dumps({"floor":floor,"block":block,"word":w,"scores":scores[:2]}),flush=True)
+    continue # formerly printed row under a white overlay; retained for review, not exported
    row=scores[0][1]
    if floor==1 and row=="22" and block==1 and int(w["number"])<18:continue # official rear wheelchair bay replaces seats 14–17
    actual.append((row,w["number"]))

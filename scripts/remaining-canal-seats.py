@@ -92,7 +92,7 @@ pix=page.get_pixmap(matrix=fitz.Matrix(5,5),colorspace=fitz.csGRAY,alpha=False);
 def gray(x,y):return pixels[max(0,min(pix.height-1,round(y*5)))*pix.stride+max(0,min(pix.width-1,round(x*5)))]
 words=[];unknown=[]
 for g in candidates:
- if not(70<g["rect"].x0<540 and 120<g["rect"].y0<780):continue
+ if not(70<g["rect"].x0<540 and 130<g["rect"].y0<780):continue
  found=[n for n,t in templates.items() if error(g,t)<.025]
  if not found:found=[n for n,t in templates.items() if match_boundary(g,t)<.04]
  if len(found)!=1:

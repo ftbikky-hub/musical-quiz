@@ -34,6 +34,9 @@ for source in wanted:
  if source["file"]=="09180079.pdf":
   samples=[{"rect":list(d["rect"]),"items":len(d["items"])} for d in page.get_drawings() if d["fill"] is not None and max(d["fill"])<.4 and 1.8<d["rect"].height<2.6 and 263<d["rect"].x0<345 and 85<d["rect"].y0<91]
   print("KAAT_CALIBRATION "+json.dumps(sorted(samples,key=lambda d:d["rect"][0])),flush=True)
+ if source["file"]=="09050077.pdf":
+  crop=page.get_pixmap(matrix=fitz.Matrix(8,8),clip=fitz.Rect(100,225,240,290),alpha=False)
+  print("DETAIL_PREVIEW sea-left12 "+base64.b64encode(crop.tobytes("jpeg",jpg_quality=92)).decode(),flush=True)
  if source["file"]=="09770019.pdf":
   crop=page.get_pixmap(matrix=fitz.Matrix(7,7),clip=fitz.Rect(85,180,225,270),alpha=False)
   print("DETAIL_PREVIEW mtg-wheelchair "+base64.b64encode(crop.tobytes("jpeg",jpg_quality=92)).decode(),flush=True)
