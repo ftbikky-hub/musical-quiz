@@ -146,7 +146,7 @@ for (const defaults of [false, true]) test(`Tsum migration, transactional operat
       assert.equal(acl.save, role === "authenticated");
       assert.equal(acl.import, role !== "anon");
     }
-    const first = row("example", "育成テスト");
+    const first = row("example", "育成テスト", { aliases: ["別名テスト"] });
     const pending = row("pending", "未確定テスト", { category: "unknown", steps: null, display_rule: null });
     await as(db, "service_role", null, async () => {
       const run = randomUUID();
@@ -221,6 +221,9 @@ for (const defaults of [false, true]) test(`Tsum migration, transactional operat
       assert.equal(run.changed, 1);
       assert.equal(run.held, 1);
       assert.equal((await call(db, "tsum_import", [randomUUID(), first.source_url, [duplicate], false])).held, 1);
+      const aliasCollision = row("alias-collision", "べつめいテスト", { aliases: [first.name] });
+      const aliasNameCollision = row("alias-name-collision", "別名てすと");
+      assert.equal((await call(db, "tsum_import", [randomUUID(), first.source_url, [aliasCollision, aliasNameCollision], false])).held, 2);
       await call(db, "tsum_sync_failure", [randomUUID(), first.source_url, "取得失敗の検証"]);
     });
     await as(db, "authenticated", owner, async () => {
@@ -230,6 +233,7 @@ for (const defaults of [false, true]) test(`Tsum migration, transactional operat
       const catalog = await call(db, "tsum_catalog");
       const record = catalog.rows.find(entry => entry.id === pending.id);
       assert.equal(record.category, "limited");
+      assert.equal(Object.hasOwn(record, "alias_keys"), false);
       assert.equal(catalog.runs[0].status, "failed");
       const revised = { ...record, category: "happiness", expected: record.updated_at };
       assert.equal((await call(db, "tsum_import", [randomUUID(), "review", [revised], true])).changed, 1);

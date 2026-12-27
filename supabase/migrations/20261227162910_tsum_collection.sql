@@ -33,6 +33,14 @@ $$;
 revoke all on function tsum_private.name_key(text) from public, anon, authenticated, service_role;
 grant execute on function tsum_private.name_key(text) to authenticated, service_role;
 
+create function tsum_private.alias_keys(aliases text[]) returns text[]
+language sql immutable strict security invoker set search_path = ''
+as $$
+  select coalesce(array_agg(distinct tsum_private.name_key(alias)), '{}'::text[]) from unnest(aliases) alias;
+$$;
+revoke all on function tsum_private.alias_keys(text[]) from public, anon, authenticated, service_role;
+grant execute on function tsum_private.alias_keys(text[]) to authenticated, service_role;
+
 create function tsum_private.valid_display(steps smallint[], rule jsonb) returns boolean
 language plpgsql immutable set search_path = ''
 as $$
@@ -61,6 +69,7 @@ create table tsum_private.master (
   name text not null check (length(trim(name)) between 1 and 120),
   name_key text generated always as (tsum_private.name_key(name)) stored unique,
   aliases text[] not null default '{}' check (cardinality(aliases) <= 40 and array_position(aliases, null) is null),
+  alias_keys text[] generated always as (tsum_private.alias_keys(aliases)) stored,
   category text not null check (category in ('permanent','limited','plus','happiness','reward','unknown')),
   release_date date,
   collection_order integer check (collection_order > 0),
@@ -74,6 +83,8 @@ create table tsum_private.master (
   updated_at timestamptz not null default now(),
   check ((image_url is null) = (image_license is null))
 );
+
+create index tsum_master_alias_keys on tsum_private.master using gin (alias_keys);
 
 create table tsum_private.account (
   user_id uuid primary key references tsum_private.owners(user_id) on delete cascade,
@@ -213,7 +224,7 @@ as $$
 begin
   if not tsum_private.is_owner() then raise insufficient_privilege using message = '利用登録された本人のみ利用できます。'; end if;
   return jsonb_build_object(
-    'rows', coalesce((select jsonb_agg(to_jsonb(m) - 'name_key' order by release_date nulls last, id) from tsum_private.master m), '[]'::jsonb),
+    'rows', coalesce((select jsonb_agg(to_jsonb(m) - 'name_key' - 'alias_keys' order by release_date nulls last, id) from tsum_private.master m), '[]'::jsonb),
     'runs', coalesce((select jsonb_agg(to_jsonb(r) order by r.created_at desc) from
       (select * from tsum_private.sync_runs order by created_at desc limit 20) r), '[]'::jsonb),
     'candidates', coalesce((select jsonb_agg(to_jsonb(c)) from
@@ -455,15 +466,17 @@ begin
   for record_input in select value from jsonb_array_elements(entries) loop
     incoming := jsonb_populate_record(null::tsum_private.master, record_input);
     select * into existing from tsum_private.master where id = incoming.id;
-    before_val := to_jsonb(existing) - 'name_key' - 'created_at' - 'updated_at';
-    candidate := to_jsonb(incoming) - 'name_key' - 'created_at' - 'updated_at';
+    before_val := to_jsonb(existing) - 'name_key' - 'alias_keys' - 'created_at' - 'updated_at';
+    candidate := to_jsonb(incoming) - 'name_key' - 'alias_keys' - 'created_at' - 'updated_at';
     reason := null;
     if reviewed and (record_input ->> 'expected')::timestamptz is distinct from existing.updated_at then
       reason := 'プレビュー後にマスタが変更されました。';
-    elsif exists (select 1 from tsum_private.master m where m.id <> incoming.id
-      and (m.name_key = tsum_private.name_key(incoming.name)
-        or tsum_private.name_key(incoming.name) in (select tsum_private.name_key(a) from unnest(m.aliases) a)
-        or m.name_key in (select tsum_private.name_key(a) from unnest(incoming.aliases) a))) then
+    elsif exists (select 1 from tsum_private.master m
+      where m.name_key = tsum_private.name_key(incoming.name) and m.id <> incoming.id)
+      or exists (select 1 from tsum_private.master m
+        where m.alias_keys @> array[tsum_private.name_key(incoming.name)] and m.id <> incoming.id)
+      or exists (select 1 from tsum_private.master m
+        where m.name_key = any(tsum_private.alias_keys(incoming.aliases)) and m.id <> incoming.id) then
       reason := '別のIDと名称または別名が重複しています。';
     elsif existing.steps is not null and incoming.steps is distinct from existing.steps and (incoming.steps is not null or reviewed) then
       reason := '確定済みの育成必要数を変更するには、既存の進捗を確認して専用の移行が必要です。';
@@ -484,7 +497,7 @@ begin
       insert into tsum_private.master(id,name,aliases,category,release_date,collection_order,steps,display_rule,source_url,evidence,image_url,image_license)
       values(incoming.id,incoming.name,incoming.aliases,incoming.category,incoming.release_date,incoming.collection_order,
         incoming.steps,incoming.display_rule,incoming.source_url,incoming.evidence,incoming.image_url,incoming.image_license)
-      returning to_jsonb(master) - 'name_key' - 'created_at' - 'updated_at' into after_val;
+      returning to_jsonb(master) - 'name_key' - 'alias_keys' - 'created_at' - 'updated_at' into after_val;
       insert into tsum_private.sync_candidates values(run_id,incoming.id,'added',null,after_val,null);
       added_count := added_count + 1;
     else
@@ -499,7 +512,7 @@ begin
         incoming.image_license := coalesce(existing.image_license,incoming.image_license);
         incoming.image_url := coalesce(existing.image_url,incoming.image_url);
       end if;
-      after_val := to_jsonb(incoming) - 'name_key' - 'created_at' - 'updated_at';
+      after_val := to_jsonb(incoming) - 'name_key' - 'alias_keys' - 'created_at' - 'updated_at';
       if not reviewed and (after_val - 'source_url' - 'evidence') = (before_val - 'source_url' - 'evidence') then
         after_val := before_val;
       end if;
