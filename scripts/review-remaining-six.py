@@ -35,8 +35,11 @@ for source in wanted:
   samples=[{"rect":list(d["rect"]),"items":len(d["items"])} for d in page.get_drawings() if d["fill"] is not None and max(d["fill"])<.4 and 1.8<d["rect"].height<2.6 and 263<d["rect"].x0<345 and 85<d["rect"].y0<91]
   print("KAAT_CALIBRATION "+json.dumps(sorted(samples,key=lambda d:d["rect"][0])),flush=True)
  if source["file"]=="09050077.pdf":
-  crop=page.get_pixmap(matrix=fitz.Matrix(8,8),clip=fitz.Rect(100,225,240,290),alpha=False)
+  crop=page.get_pixmap(matrix=fitz.Matrix(8,8),clip=fitz.Rect(100,225,255,315),alpha=False)
   print("DETAIL_PREVIEW sea-left12 "+base64.b64encode(crop.tobytes("jpeg",jpg_quality=92)).decode(),flush=True)
+  print("SEA_DETAIL_TEXT "+json.dumps([s for b in page.get_text("dict")["blocks"] for l in b.get("lines",[]) for s in l["spans"] if 100<s["origin"][0]<255 and 225<s["origin"][1]<315]),flush=True)
+  print("SEA_DETAIL_DRAW "+json.dumps([{"rect":list(d["rect"]),"fill":d["fill"],"stroke":d["color"],"items":len(d["items"])} for d in page.get_drawings() if d["rect"].intersects(fitz.Rect(105,245,130,275))]),flush=True)
+  print("SEA_DARK_MASKS "+json.dumps([{"rect":list(d["rect"]),"items":[[i[0],*[list(p) if hasattr(p,"x") else str(p) for p in i[1:]]] for i in d["items"]]} for d in page.get_drawings() if d["fill"] is not None and max(d["fill"])<.3 and d["rect"].width>15 and d["rect"].contains(fitz.Point(440,430))]),flush=True)
  if source["file"]=="09770019.pdf":
   crop=page.get_pixmap(matrix=fitz.Matrix(7,7),clip=fitz.Rect(85,180,225,270),alpha=False)
   print("DETAIL_PREVIEW mtg-wheelchair "+base64.b64encode(crop.tobytes("jpeg",jpg_quality=92)).decode(),flush=True)
