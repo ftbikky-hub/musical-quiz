@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { categories, type Category, type Tsum } from "../model.ts";
+import { tsumExclusion } from "../exclusions.ts";
 import type { AcquisitionReport, Claim, Proof, Trace, Update } from "./types.ts";
 import { identityKey as searchKey } from "./html.ts";
 
@@ -59,6 +60,7 @@ export function reconcile(claims: Claim[], current: Tsum[], traces: Trace[], mod
     }
   }
   for (const claim of claims) {
+    if (tsumExclusion(claim.name)) continue;
     const k = searchKey(claim.name);
     const exact = byName.get(k);
     const alias = aliases.get(k) ?? [];
@@ -117,8 +119,8 @@ export function reconcile(claims: Claim[], current: Tsum[], traces: Trace[], mod
     const steps = choose(stepTables.length ? stepTables : evidence, "steps", null, conflicts, true);
     // The catalog effect table can contain six generic rows for a three-level
     // Tsum. Confirmed growth stages take precedence over that display table.
-    const knownSkillSteps = existing?.steps ?? steps;
-    const levelEvidence = knownSkillSteps === null ? evidence : evidence.filter(row => row.source !== "japanese-tsum-index");
+    const levelEvidence = stepTables.length ? stepTables :
+      evidence.filter(row => row.source !== "japanese-tsum-index");
     const level = choose(levelEvidence, "level", null, conflicts, true);
     const collectionOrder = choose(evidence, "collectionOrder", null, conflicts, true);
     if (existing?.release_date && dated && existing.release_date !== dated) conflicts.push("登録済みの初登場日");
@@ -134,7 +136,7 @@ export function reconcile(claims: Claim[], current: Tsum[], traces: Trace[], mod
     }[field] ?? field));
     if (normalizedConflicts.length) discrepancies.push({ name, reason: `確認待ち · ${normalizedConflicts.join("、")}`, urls: sources });
     const safeSteps = steps !== null && (level === null || steps.length + 1 === level) &&
-      (oldTrace?.skillMax == null || steps.length + 1 === oldTrace.skillMax) ? steps : null;
+      (stepTables.length > 0 || oldTrace?.skillMax == null || steps.length + 1 === oldTrace.skillMax) ? steps : null;
     const allProofs = [...(oldTrace?.proofs ?? []), ...rows.map(proofOf)];
     const uniqueProofs = Array.from(new Map(allProofs.map(item => [JSON.stringify(item), item])).values());
     // Prefer current evidence and retain the first known records from independent publishers.
@@ -159,7 +161,7 @@ export function reconcile(claims: Claim[], current: Tsum[], traces: Trace[], mod
   if (mode === "bootstrap") {
     const indexByPublisher = new Map<string, Set<string>>();
     for (const row of claims) {
-      if (row.event !== "catalog" || row.detail === null) continue;
+      if (row.event !== "catalog" || row.detail === null || tsumExclusion(row.name)) continue;
       const set = indexByPublisher.get(row.publisher) ?? new Set();
       set.add(searchKey(row.name));
       indexByPublisher.set(row.publisher, set);

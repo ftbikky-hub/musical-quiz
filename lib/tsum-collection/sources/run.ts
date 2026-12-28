@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { jpDate, type Tsum } from "../model.ts";
+import { tsumExclusion } from "../exclusions.ts";
 import { acquireSource, makeFetcher, parseSourcePolicy } from "./acquire.ts";
 import { identityKey as searchKey } from "./html.ts";
 import { readImageRecords, syncPrivateImages } from "./private-images.ts";
@@ -68,7 +69,7 @@ export async function runNativeCatalog(options: {
         for (const source of sources) {
           group.push(await acquireSource(source, fetcher, {
             limit: options.detailLimit,
-            knownName: name => known.has(searchKey(name)),
+            knownName: name => !!tsumExclusion(name) || known.has(searchKey(name)),
             detailPriority: claim => {
               const row = known.get(searchKey(claim.name));
               return source.adapter === "premium-guide" && claim.category === "unknown" ? 4 :
@@ -76,6 +77,7 @@ export async function runNativeCatalog(options: {
                 row?.steps == null ? 2 : row.category === "unknown" ? 1 : 0;
             },
             knownDetail: claim => {
+              if (tsumExclusion(claim.name)) return true;
               if (mode === "bootstrap") return false;
               const row = known.get(searchKey(claim.name));
               if (!row) return false;

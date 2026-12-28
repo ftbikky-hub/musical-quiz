@@ -125,6 +125,8 @@ test("catalog acquisition honors robots and checks edition and licensing before 
 const migration = await readFile(new URL("../supabase/migrations/20261227162910_tsum_collection.sql", import.meta.url), "utf8");
 const nativeMigration = await readFile(new URL("../supabase/migrations/20261227171728_tsum_native_sources.sql", import.meta.url), "utf8");
 const mergeDuplicates = await readFile(new URL("../supabase/migrations/20261228100000_tsum_merge_duplicate_variants.sql", import.meta.url), "utf8");
+const excludeSkillVariants = await readFile(new URL("../supabase/migrations/20261228110000_tsum_exclude_skill_variants.sql", import.meta.url), "utf8");
+const reviewGrowth = await readFile(new URL("../supabase/migrations/20261228111000_tsum_reviewed_growth_requirements.sql", import.meta.url), "utf8");
 const owner = "00000000-0000-4000-8000-000000000001";
 const second = "00000000-0000-4000-8000-000000000002";
 const outsider = "00000000-0000-4000-8000-000000000003";
@@ -166,6 +168,65 @@ async function as(db, role, uid, callback) {
 }
 const call = async (db, name, args = []) => (await db.query(`select public.${name}(${args.map((_, i) => "$" + (i + 1)).join(",")}) as value`, args)).rows[0].value;
 const command = (kind, args) => ({ kind, id: randomUUID(), ...args });
+
+test("skill-only variants cannot return through file imports or RPC, and reviewed growth preserves user data", async () => {
+  const db = new PGlite();
+  try {
+    await setup(db, false);
+    const invalid = row("valentine-mickey", "バレンタイン ミッキー", { category: "unknown", steps: null, display_rule: null });
+    const dolly = row("valentine-donald", "バレンタインドナルド", { category: "unknown", steps: null, display_rule: null });
+    const minnie = row("valentine-minnie", "バレンタインミニー");
+    const rabbit = row("brer", "うさぎどん", { category: "limited", steps: null, display_rule: null });
+    const max = row("sporty", "スポーティーマックス", { category: "reward", steps: null, display_rule: null });
+    const magnify = row("growth", "クリスマスプルート", { category: "limited", steps: null, display_rule: null });
+    const excluded = { ...invalid, name: "バレンタインミッキー" };
+    await as(db, "service_role", null, () => call(db, "tsum_import",
+      [randomUUID(), minnie.source_url, [excluded, dolly, minnie, rabbit, max, magnify], false]));
+    await as(db, "authenticated", owner, () => call(db, "tsum_save",
+      [command("progress", { tsum_id: minnie.id, change: { type: "set", copies: 5 } })]));
+    const before = await as(db, "authenticated", owner, () => call(db, "tsum_state"));
+    await db.exec(excludeSkillVariants);
+    await db.exec(reviewGrowth);
+
+    assert.throws(() => parseCatalog(JSON.stringify([invalid]), "json"), /特殊ツム/);
+    assert.throws(() => parseCatalog("id,name,source_url\nold,バレンタインドナルド,https://example.com", "csv"), /特殊ツム/);
+    assert.throws(() => parseCatalog(JSON.stringify([{ ...minnie, aliases: [dolly.name] }]), "json"), /特殊ツム/);
+    for (const role of roles) await assert.rejects(as(db, role, owner, () =>
+      db.query("select payload from tsum_private.catalog_completion_backup")), /permission denied/);
+    const snapshot = await db.query("select payload from tsum_private.catalog_completion_backup");
+    assert.equal(snapshot.rows[0].payload.progress[0].copies, 5);
+    assert.equal(snapshot.rows[0].payload.operations.length, 1);
+
+    await as(db, "service_role", null, async () => {
+      await assert.rejects(call(db, "tsum_native_apply", [randomUUID(), minnie.source_url, [invalid]]), /tsum_no_skill_only_variants/);
+      const conflict = await call(db, "tsum_import", [randomUUID(), minnie.source_url, [{ ...magnify, steps: [5] }], false]);
+      assert.equal(conflict.held, 1);
+      const unknown = { ...magnify, trace: { skillMax: 6, lastReturn: null, proofs: [], conflicts: [] } };
+      await call(db, "tsum_native_apply", [randomUUID(), minnie.source_url, [unknown]]);
+    });
+    await as(db, "authenticated", owner, async () => {
+      await assert.rejects(call(db, "tsum_import",
+        [randomUUID(), minnie.source_url, [{ ...dolly, name: "新規ツム", aliases: [dolly.name] }], true]), /tsum_no_skill_only_variants/);
+      const catalog = await call(db, "tsum_catalog");
+      assert.equal(catalog.rows.length, 4);
+      assert.equal(collectionTotals(catalog.rows, before.progress).count, 4);
+      assert.deepEqual(await call(db, "tsum_state"), before);
+      const trace = (await call(db, "tsum_native_status")).traces;
+      assert.equal(trace.find(item => item.id === rabbit.id).skill_max, 1);
+      assert.equal(trace.find(item => item.id === magnify.id).skill_max, 3);
+      assert.equal(trace.find(item => item.id === max.id).skill_max, null);
+      assert.deepEqual(catalog.rows.find(row => row.id === rabbit.id).steps, []);
+      const holiday = catalog.rows.find(row => row.id === magnify.id);
+      assert.deepEqual(holiday.steps, [2, 3]);
+      assert.equal(skillLabel(holiday, 2), "SL1 50%");
+      assert.equal(skillLabel(holiday, 4), "SL2 約33%");
+      assert.equal(applyProgress(holiday, progress(4), { type: "delta", amount: -1 }).copies, 3);
+      assert.equal(applyProgress(holiday, progress(4), { type: "max" }).copies, 6);
+    });
+  } finally {
+    await db.close();
+  }
+});
 
 test("merge two duplicate variants and preserve explicit unowned progress and old-name searches", async () => {
   const db = new PGlite();

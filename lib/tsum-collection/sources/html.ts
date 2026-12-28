@@ -113,11 +113,11 @@ function transitionTable($: CheerioAPI, tables: AnyNode[], max: number | null) {
     const values = new Map<number, number>();
     const rows = $(table).find("tr").toArray();
     const material = clean($(table).find("caption").first().text() + " " + $(rows[0]).text());
-    if (!/スキル(?:レベル)?アップ|必要体数|スキルMAXまでに必要なツム数/i.test(material) || /発動/.test(material)) continue;
+    if (!/スキル(?:レベル)?アップ|必要体数|スキルMAXまでに必要なツム数|スキルレベル\s*必要枚数/i.test(material) || /発動/.test(material)) continue;
     for (const row of rows) {
       const cells = $(row).children("th,td").toArray().map(node => clean($(node).text()).normalize("NFKC"));
       const span = /^(?:SL|スキル(?:レベル)?)?\s*(\d+)\s*(?:→|から|[-~])\s*(?:SL|スキル(?:レベル)?)?\s*(\d+)\s*$/.exec(cells[0] || "");
-      const n = int(cells[1] || "", 1000);
+      const n = int((cells[1] || "").replace(/枚$/, ""), 1000);
       if (!span || n === null) continue;
       const from = Number(span[1]);
       const to = Number(span[2]);
@@ -189,6 +189,11 @@ const namedVariants: Record<string, string> = {
 };
 
 const guideNames: Record<string, string> = {
+  "/2486.html": "クリスマスミッキー",
+  "/2559.html": "クリスマスプルート",
+  "/2620.html": "ピート",
+  "/2801.html": "リトル・グリーン・メン",
+  "/8730.html": "ほねほねプルート",
   "/32299.html": "マウイ（Maui）",
   "/202713.html": "ジム・ホーキンス",
   "/1603.html": "サリー（ナイトメア）",
@@ -290,9 +295,25 @@ function guideDetail($: CheerioAPI, source: Source, page: URL, scope: string) {
       }
     });
   }
-  const skillTable = tables.find(table => /スキルMAXまでに必要なツム数/i.test($(table).find("tr").first().text()));
-  const transitions = skillTable ? $(skillTable).find("tr").toArray().slice(1) : [];
-  const level = transitions.length && transitions.length <= 12 ? transitions.length + 1 : null;
+  const skillTable = tables.find(table => /スキルMAXまでに必要なツム数|スキルレベル\s*必要枚数/i.test($(table).find("tr").first().text()));
+  const transitions = skillTable ? $(skillTable).find("tr").toArray().filter(row =>
+    /\d\s*(?:→|から)\s*\d/.test($(row).children().first().text().normalize("NFKC"))) : [];
+  const allTransitionsFilled = transitions.every(row =>
+    int(clean($(row).children().eq(1).text()).replace(/枚$/, ""), 1000) !== null);
+  const profile = tables.map(table => $(table).find("tr").toArray().map(row => {
+    const cells = $(row).children("th,td");
+    return [key(cells.eq(0).text()), clean(cells.eq(1).text())];
+  })).find(rows => rows.some(([label, value]) => label === "スキルレベル1" && value)
+    && rows.some(([label]) => label === "スキルMAXまでに必要なツム数"));
+  const profileLevels = profile?.flatMap(([label, value]) => {
+    const match = /^スキルレベル(\d+)$/.exec(label);
+    return match && value ? [Number(match[1])] : [];
+  }) ?? [];
+  const profileLevel = profileLevels.length > 0 && profileLevels.length <= 13 &&
+    profileLevels.every((number, i) => number === i + 1) ? profileLevels.length : null;
+  const profileTotal = int(profile?.find(([label]) => label === "スキルMAXまでに必要なツム数")?.[1] ?? "", 1000);
+  const level = transitions.length && transitions.length <= 12 && allTransitionsFilled ? transitions.length + 1 :
+    profileTotal !== null ? profileLevel : null;
   const action = ["分類", "常駐/期間限定", "常駐/限定", "限定/常駐", "期間限定", "入手方法"]
     .map(label => fields.get(label)).find(Boolean) ?? "";
   fields.set("分類", action);
@@ -314,7 +335,9 @@ function guideDetail($: CheerioAPI, source: Source, page: URL, scope: string) {
     $(scope).find("tr").toArray().some(row => /復活登場|限定復活/.test($(row).text()) && /ピックアップ|セレクトBOX/.test($(row).text()));
   const factualCategory: Category = withdrawn ? "limited" : tableCategory !== "unknown" ? tableCategory :
     permanent && !limited ? "permanent" : limited && !permanent ? "limited" : "unknown";
-  const steps = transitionTable($, tables, level);
+  // If the total equals the cap, every transition necessarily costs one copy.
+  const steps = transitionTable($, tables, level) ??
+    (level !== null && level === profileTotal && profileLevel === level ? Array<number>(level - 1).fill(1) : null);
   return [{ ...claim, category: factualCategory, level, steps, ...(steps === null ? {} : { skillDetail: true as const }) },
     ...(withdrawn ? [{ ...makeClaim(source, page, name, new Map(), null, "withdrawal"), category: "limited" as const }] : [])];
 }
