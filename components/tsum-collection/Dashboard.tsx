@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { type Account, type Command, type Tsum, categories, collectionTotals, daysUntil, emptyProgress,
+import { type Account, type Command, type Tsum, acceptsSkillTickets, categories, collectionTotals, daysUntil, emptyProgress,
   numberLabel, skillLabel } from "@/lib/tsum-collection/model";
 import type { Catalog } from "@/lib/tsum-collection/catalog";
 import styles from "./collection.module.css";
@@ -127,7 +127,7 @@ export function Dashboard({ account, catalog, busy, save, openList, openCatalog 
           const progress = account.progress[tsum.id] ?? emptyProgress;
           return <li key={tsum.id}><strong>{tsum.name}</strong><span>{skillLabel(tsum, progress.copies)}</span>
             {progress.target !== null && <span>目標 {skillLabel(tsum, progress.target)} ・ 残り {progress.copies === null ? "—" : numberLabel(Math.max(0, progress.target - progress.copies))} 体</span>}
-            {progress.tickets > 0 && <span>チケット使用予定 {numberLabel(progress.tickets)} 枚</span>}
+            {progress.tickets > 0 && acceptsSkillTickets(tsum) && <span>チケット使用予定 {numberLabel(progress.tickets)} 枚</span>}
           </li>;
         })}</ul>}
     </section>

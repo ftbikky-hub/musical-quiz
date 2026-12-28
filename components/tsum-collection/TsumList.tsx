@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { type Account, type Category, type Progress, type ProgressEdit, type Tsum, categories, emptyProgress, applyProgress,
-  maxCopies, numberLabel, searchKey, skillAt, skillLabel, skillOptions, skillPercentChoices } from "@/lib/tsum-collection/model";
+  acceptsSkillTickets, compareRelease, maxCopies, numberLabel, searchKey, skillAt, skillLabel, skillOptions, skillPercentChoices } from "@/lib/tsum-collection/model";
 import { supabase } from "@/lib/supabase/client";
 import type { ImageRecord } from "@/lib/tsum-collection/images";
 import styles from "./collection.module.css";
@@ -44,7 +44,6 @@ function sortable(tsum: Tsum, progress: Progress, sort: Filters["sort"]) {
     return state.level ? state.level + (progress.copies - stepsBefore) / next : 0;
   }
   if (sort === "collection") return tsum.collection_order;
-  if (sort === "newest" || sort === "oldest") return tsum.release_date ? Date.parse(tsum.release_date) : null;
   return null;
 }
 
@@ -144,13 +143,14 @@ function SkillEntry({ tsum, copies, state, onSet }: {
 }
 
 function GoalControls({ tsum, progress, onChange }: { tsum: Tsum; progress: Progress; onChange: (change: ProgressEdit) => void }) {
+  const canUseTickets = acceptsSkillTickets(tsum);
   const goalOptions = (tsum.steps ?? []).flatMap((_, i) => skillOptions(tsum, i + 1).slice(0, 1))
     .concat(skillOptions(tsum, (tsum.steps?.length ?? 0) + 1));
   function submitGoal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const value = new FormData(event.currentTarget);
     onChange({ type: "goal", favorite: value.has("favorite"), target: value.get("target") ? Number(value.get("target")) : null,
-      tickets: Number(value.get("tickets")) });
+      tickets: canUseTickets ? Number(value.get("tickets")) : progress.tickets });
   }
   return <div className={styles.detailGrid}>
     <form onSubmit={submitGoal} className={styles.form}>
@@ -161,7 +161,9 @@ function GoalControls({ tsum, progress, onChange }: { tsum: Tsum; progress: Prog
           <option value="">設定なし</option>
           {goalOptions.map(option => <option value={option.copies} key={option.copies}>{skillLabel(tsum, option.copies)}</option>)}
         </select></label>
-        <label>使用予定チケット<input name="tickets" type="number" min="0" max="1000000" defaultValue={progress.tickets} required /></label>
+        {canUseTickets ?
+          <label>使用予定チケット<input name="tickets" type="number" min="0" max="1000000" defaultValue={progress.tickets} required /></label> :
+          <small className={styles.muted}>スキルチケット使用不可</small>}
         <button>目標を保存</button>
       </div>
       <div className={styles.actions}><a href={tsum.source_url} target="_blank" rel="noreferrer">マスタ出典 ↗</a>
@@ -197,6 +199,7 @@ export function TsumList({ rows, account, userId, onChange, imageRecords, undo, 
     (!q || [tsum.name, ...tsum.aliases].some(name => searchKey(name).includes(q))));
   const direction = ["newest", "most", "high"].includes(filters.sort) ? -1 : 1;
   results.sort((a, b) => {
+    if (filters.sort === "newest" || filters.sort === "oldest") return compareRelease(a, b, direction);
     const pa = sortable(a, account.progress[a.id] ?? emptyProgress, filters.sort);
     const pb = sortable(b, account.progress[b.id] ?? emptyProgress, filters.sort);
     if (pa !== pb) {

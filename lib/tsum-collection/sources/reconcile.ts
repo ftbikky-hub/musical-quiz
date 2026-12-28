@@ -142,7 +142,8 @@ export function reconcile(claims: Claim[], current: Tsum[], traces: Trace[], mod
     // Prefer current evidence and retain the first known records from independent publishers.
     const newestByPublisher = new Map(uniqueProofs.filter(item => item.event !== "return").map(item => [item.publisher, item]));
     const currentAvailability = rows.filter(row => row.event === "withdrawal" || row.event === "availability").map(proofOf);
-    const keepProofs = Array.from(new Map([...currentAvailability, ...newestByPublisher.values(), ...uniqueProofs.slice(-24)]
+    const reviewedProofs = uniqueProofs.filter(item => ["reviewed-release-date", "user-provided-growth-review"].includes(item.source));
+    const keepProofs = Array.from(new Map([...reviewedProofs, ...currentAvailability, ...newestByPublisher.values(), ...uniqueProofs.slice(-24)]
       .map(item => [JSON.stringify(item), item])).values()).slice(0, 36);
     const lastReturn = [...appearances.flatMap(row => row.date ? [row.date] : []), ...(oldTrace?.lastReturn ? [oldTrace.lastReturn] : [])].sort().at(-1) ?? null;
     const knownSteps = existing?.steps ?? safeSteps;

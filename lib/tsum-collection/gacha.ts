@@ -1,4 +1,4 @@
-import { type Account, type Plan, type Tsum, maxCopies } from "./model.ts";
+import { type Account, type Plan, type Tsum, acceptsSkillTickets, maxCopies } from "./model.ts";
 
 function logChoose(n: number, k: number) {
   let result = 0;
@@ -61,9 +61,10 @@ function minDraws(tail: (draws: number) => number, limit: number, threshold: num
 
 export function evaluate(plan: Plan, account: Account, catalog: Map<string, Tsum>, tickets: number) {
   const copies = account.progress[plan.target]?.copies;
-  const targetMax = maxCopies(catalog.get(plan.target)?.steps ?? null);
+  const targetTsum = catalog.get(plan.target);
+  const targetMax = maxCopies(targetTsum?.steps ?? null);
   if (copies == null || targetMax === null || !plan.price || !plan.goal || plan.goal > targetMax) return null;
-  const used = Math.min(tickets, account.wallet.tickets, Math.max(0, plan.goal - Math.max(1, copies)));
+  const used = acceptsSkillTickets(targetTsum) ? Math.min(tickets, account.wallet.tickets, Math.max(0, plan.goal - Math.max(1, copies))) : 0;
   const needed = Math.max(0, plan.goal - copies - used);
   const draws = Math.floor(plan.budget / plan.price);
   const finite = plan.kind === "pickup";
