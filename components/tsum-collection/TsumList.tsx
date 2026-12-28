@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { type Account, type Category, type Progress, type ProgressEdit, type Tsum, categories, emptyProgress, applyProgress,
   maxCopies, numberLabel, searchKey, skillAt, skillLabel, skillOptions, skillPercentChoices } from "@/lib/tsum-collection/model";
-import { secureUrl } from "@/lib/tsum-collection/catalog";
+import { supabase } from "@/lib/supabase/client";
+import type { ImageRecord } from "@/lib/tsum-collection/images";
 import styles from "./collection.module.css";
 
 const states = {
@@ -47,13 +48,46 @@ function sortable(tsum: Tsum, progress: Progress, sort: Filters["sort"]) {
   return null;
 }
 
-function ImageTile({ tsum }: { tsum: Tsum }) {
-  const [failed, setFailed] = useState("");
-  const url = tsum.image_url;
-  return <div className={styles.tile} aria-hidden="true">
-    {url && tsum.image_license && url !== failed && secureUrl(url)
+function ImageTile({ tsum, stored }: { tsum: Tsum; stored: boolean }) {
+  const tile = useRef<HTMLDivElement>(null);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!stored || !tile.current) return;
+    let objectUrl: string | undefined;
+    const request = new AbortController();
+    async function loadImage() {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        if (!token || request.signal.aborted) return;
+        const response = await fetch(`/tsum-collection/image?id=${encodeURIComponent(tsum.id)}`, {
+          headers: { Authorization: `Bearer ${token}` }, cache: "no-store", credentials: "omit", signal: request.signal,
+        });
+        if (!response.ok || response.headers.get("content-type") !== "image/webp") return;
+        const image = await response.blob();
+        if (request.signal.aborted) return;
+        objectUrl = URL.createObjectURL(image);
+        setUrl(objectUrl);
+      } catch {
+        // Keep displaying the placeholder if the protected request failed.
+      }
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      void loadImage();
+    });
+    observer.observe(tile.current);
+    return () => {
+      observer.disconnect();
+      request.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [stored, tsum.id]);
+  return <div ref={tile} className={styles.tile} aria-hidden="true">
+    {stored && url
       ? // eslint-disable-next-line @next/next/no-img-element
-      <img src={url} alt="" width="44" height="44" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(url)} />
+      <img src={url} alt="" width="44" height="44" loading="lazy" decoding="async" onError={() => setUrl(null)} />
       : <span>{Array.from(tsum.name)[0]}</span>}
   </div>;
 }
@@ -131,14 +165,14 @@ function GoalControls({ tsum, progress, onChange }: { tsum: Tsum; progress: Prog
         <button>目標を保存</button>
       </div>
       <div className={styles.actions}><a href={tsum.source_url} target="_blank" rel="noreferrer">マスタ出典 ↗</a>
-        {tsum.image_license && <span className={styles.muted}>画像利用条件 · {tsum.image_license}</span>}
       </div>
     </form>
   </div>;
 }
 
-export function TsumList({ rows, account, userId, onChange, undo, undoLabel, affected }: {
+export function TsumList({ rows, account, userId, onChange, imageRecords, undo, undoLabel, affected }: {
   rows: Tsum[]; account: Account; userId: string; onChange: (tsum: Tsum, change: ProgressEdit, hidden?: boolean) => void;
+  imageRecords?: ImageRecord[];
   undo: () => void; undoLabel: string; affected: string;
 }) {
   const storage = `tsum-collection:filters:${userId}`;
@@ -150,6 +184,7 @@ export function TsumList({ rows, account, userId, onChange, undo, undoLabel, aff
     } catch { return defaults; }
   });
   const [detail, setDetail] = useState<string | null>(null);
+  const storedImages = new Set(imageRecords?.filter(row => row.status === "stored").map(row => row.id));
   function filter(patch: Partial<Filters>) {
     const next = { ...filters, page: 1, ...patch };
     setFilters(next);
@@ -216,7 +251,7 @@ export function TsumList({ rows, account, userId, onChange, undo, undoLabel, aff
           skill.percent === null ? `${skillLabel(tsum, copies)} · —%` : skillLabel(tsum, copies);
         return <div key={tsum.id} className={styles.listItem} role="group" aria-label={tsum.name}>
           <div className={styles.row}>
-            <div className={styles.identity}><ImageTile tsum={tsum} /><div>
+            <div className={styles.identity}><ImageTile tsum={tsum} stored={storedImages.has(tsum.id)} /><div>
               <strong>{tsum.name}</strong>
               <div className={styles.rowMeta}><span data-kind={tsum.category} className={styles.category}>{categories[tsum.category]}</span>
                 {progress.favorite && <span aria-label="お気に入り">★</span>}

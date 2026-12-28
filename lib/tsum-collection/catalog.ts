@@ -1,5 +1,6 @@
 import robotsParser from "robots-parser";
 import { categories, searchKey, type Category, type DisplayRule, type Tsum } from "./model.ts";
+import type { ImageRecord } from "./images.ts";
 export type SyncRun = {
   id: string; source: string; status: "applied" | "failed"; added: number; changed: number;
   held: number; skipped: number; error: string | null; created_at: string;
@@ -10,6 +11,7 @@ export type Candidate = {
 };
 export type Catalog = {
   rows: Tsum[]; runs: SyncRun[]; candidates: Candidate[];
+  images?: ImageRecord[];
   native?: {
     latest: import("./sources/types").AcquisitionReport | null;
     traces: { id: string; skill_max: number | null; last_return: string | null; conflicts: string[] }[];

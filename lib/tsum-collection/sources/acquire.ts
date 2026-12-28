@@ -1,12 +1,12 @@
 import robotsParser from "robots-parser";
 import { secureUrl } from "../catalog.ts";
 import { parseFeed, parsePage, parseDate } from "./html.ts";
-import type { Claim, ImagePermission, Source, SourceKind, SourcePolicy, SourceResult } from "./types.ts";
+import type { Claim, ImageCatalog, ImagePermission, Source, SourceKind, SourcePolicy, SourceResult } from "./types.ts";
 
 const kinds = new Set<SourceKind>(["index", "detail", "feed", "announcements"]);
 const officialHosts = new Set(["linegame-official.blog.jp", "www.lycorp.co.jp", "www.disney.co.jp", "help2.line.me"]);
 const agent = "TSUMCollection/1.1";
-class SourceBlocked extends Error {}
+export class SourceBlocked extends Error {}
 const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
 function plainObject(v: unknown): v is Record<string, unknown> {
@@ -70,12 +70,24 @@ export function parseSourcePolicy(input: string | undefined): SourcePolicy {
   const images: ImagePermission[] = [];
   for (const value of (config.images ?? []) as unknown[]) {
     if (!plainObject(value) || !text(value.name, 120) || typeof value.url !== "string" || !secureUrl(value.url) ||
-      typeof value.terms !== "string" || !secureUrl(value.terms) || !text(value.license, 450) || value.scope !== "public-rehosting") {
-      throw new Error("画像の本アプリへの再掲載・サムネイル作成を認める利用条件を確認してください。");
+      typeof value.terms !== "string" || !secureUrl(value.terms) || !text(value.license, 450) ||
+      !["owner-private", "public-rehosting"].includes(String(value.scope)) ||
+      (value.sourcePage !== undefined && (typeof value.sourcePage !== "string" || !secureUrl(value.sourcePage)))) {
+      throw new Error("本人限定での画像保存・縮小に関する取得条件を確認してください。");
     }
     images.push(value as ImagePermission);
   }
-  return { sources, images };
+  const imageCatalog = config.imageCatalog;
+  if (imageCatalog !== undefined && (!plainObject(imageCatalog) || imageCatalog.scope !== "owner-private" ||
+    imageCatalog.url !== "https://www.tsumtsum.app/tsum/" || imageCatalog.terms !== "https://www.tsumtsum.app/about/" ||
+    !text(imageCatalog.basis, 700) || typeof imageCatalog.checked !== "string" || !parseDate(imageCatalog.checked) ||
+    typeof imageCatalog.termsTextSha256 !== "string" || !/^[0-9a-f]{64}$/.test(imageCatalog.termsTextSha256) ||
+    !Array.isArray(imageCatalog.aliases) || imageCatalog.aliases.length > 40 || imageCatalog.aliases.some(alias =>
+      !plainObject(alias) || !text(alias.name, 120) || typeof alias.detail !== "string" ||
+      !/^\/tsum\/[a-z0-9_-]+\/$/.test(alias.detail) || typeof alias.evidence !== "string" || !secureUrl(alias.evidence)))) {
+    throw new Error("図鑑画像の取得条件と照合設定を確認してください。");
+  }
+  return { sources, images, ...(imageCatalog ? { imageCatalog: imageCatalog as ImageCatalog } : {}) };
 }
 
 export async function boundedBody(response: Response, maximum: number) {

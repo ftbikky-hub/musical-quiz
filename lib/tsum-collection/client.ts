@@ -6,9 +6,11 @@ import type { Catalog } from "./catalog";
 import { type Account, type Command, type ProgressCommand, applyProgress, emptyProgress, emptyWallet } from "./model";
 
 export async function loadCatalog(): Promise<Catalog> {
-  const [{ data, error }, native] = await Promise.all([supabase.rpc("tsum_catalog"), supabase.rpc("tsum_native_status")]);
+  const [{ data, error }, native, images] = await Promise.all([
+    supabase.rpc("tsum_catalog"), supabase.rpc("tsum_native_status"), supabase.rpc("tsum_image_records"),
+  ]);
   if (error) throw error;
-  return { ...data, ...(native.data ? { native: native.data } : {}) };
+  return { ...data, ...(native.data ? { native: native.data } : {}), ...(images.data ? { images: images.data } : {}) };
 }
 
 function accountOf(data: Account): Account {

@@ -12,7 +12,7 @@ const { values } = parseArgs({ options: {
   "detail-limit": { type: "string" }, "image-limit": { type: "string" },
 } });
 const mode = values.mode;
-if (mode !== "daily" && mode !== "bootstrap") throw new Error("取得モードは daily / bootstrap のどちらかを指定してください。");
+if (!["daily", "bootstrap", "images"].includes(mode)) throw new Error("取得モードは daily / bootstrap / images を指定してください。");
 const databaseUrl = process.env.TSUM_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.TSUM_SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!values["dry-run"] && !values["report-only"] && (!databaseUrl || !key)) throw new Error("ツムツム用Supabase接続を確認してください。");
@@ -41,7 +41,7 @@ if (values.cache) {
 }
 const { report, entries } = await runNativeCatalog({ mode, db, policy, fetcher,
   detailLimit: limit(values["detail-limit"], mode === "bootstrap" ? 30 : 10, 800),
-  imageLimit: limit(values["image-limit"], mode === "bootstrap" ? 30 : 6, 300) });
+  imageLimit: limit(values["image-limit"], mode === "images" ? 850 : mode === "bootstrap" ? 40 : 12, 1000) });
 console.log(JSON.stringify(report, null, 2));
 if (values.output) await writeFile(values.output, JSON.stringify({ report, entries }, null, 2) + "\n");
 if (process.env.GITHUB_STEP_SUMMARY) {
@@ -49,6 +49,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
     "## ツムマスタ同期", "",
     `実行 ${report.id} ／ ${report.status}`,
     `登録 ${report.coverage.count} 件、追加 ${report.additions} 件、変更 ${report.changes} 件、復活検出 ${report.returns} 件、確認待ち ${report.discrepancyCount + report.held} 件`,
+    `画像登録 ${report.coverage.images} 件、今回保存 ${report.imageSync?.stored ?? 0} 件、取得失敗 ${report.imageSync?.failed ?? 0} 件`,
     ...report.sources.map(source => `- ${source.id} · ${source.status} · ${source.pages} ページ ／ ${source.count} 件`), "",
   ].join("\n"));
 }

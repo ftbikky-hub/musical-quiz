@@ -133,7 +133,13 @@ async function setup(db, defaults) {
   await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
     grant usage on schema public to anon, authenticated, service_role;
     create schema auth; create table auth.users(id uuid primary key);
-    create schema storage; create table storage.buckets(id text primary key, name text, public boolean);
+    create schema storage; create table storage.buckets(id text primary key, name text, public boolean,
+      file_size_limit bigint, allowed_mime_types text[]);
+    create table storage.objects(bucket_id text, name text);
+    alter table storage.objects enable row level security;
+    grant usage on schema storage to anon, authenticated, service_role;
+    grant select, insert on storage.objects to anon, authenticated, service_role;
+    create policy fixture_other_buckets on storage.objects to anon, authenticated using (true) with check (true);
     create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
     grant usage on schema auth to authenticated;
     create table public.existing_theater_feature(id integer primary key);
@@ -145,7 +151,9 @@ async function setup(db, defaults) {
   await db.exec(migration);
   await db.exec(nativeMigration);
   await db.exec(await readFile(new URL("../supabase/migrations/20261228080600_tsum_box_reclassification.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261228090000_tsum_private_images.sql", import.meta.url), "utf8"));
   await db.query("insert into tsum_private.owners values ($1),($2)", [owner, second]);
+  await db.query("insert into tsum_private.image_owner(user_id) values ($1)", [owner]);
 }
 
 async function as(db, role, uid, callback) {
@@ -167,10 +175,12 @@ for (const defaults of [false, true]) test(`Tsum migration, transactional operat
       await assert.rejects(call(db, "tsum_state"), denied);
       await assert.rejects(call(db, "tsum_catalog"), denied);
       await assert.rejects(call(db, "tsum_native_status"), denied);
+      await assert.rejects(call(db, "tsum_image_records"), denied);
+      await assert.rejects(call(db, "tsum_image_object", ["example"]), denied);
       await assert.rejects(db.query("select * from tsum_private.progress"), denied);
     });
     const perms = (await db.query("select relrowsecurity from pg_class where relnamespace='tsum_private'::regnamespace and relkind='r'")).rows;
-    assert.equal(perms.length, 11);
+    assert.equal(perms.length, 13);
     assert.ok(perms.every(p => p.relrowsecurity));
     for (const role of roles) {
       const { rows: [acl] } = await db.query(`select has_function_privilege($1,'public.tsum_save(jsonb)','execute') as save,
@@ -185,6 +195,12 @@ for (const defaults of [false, true]) test(`Tsum migration, transactional operat
     await as(db, "service_role", null, async () => {
       const run = randomUUID();
       const imported = await call(db, "tsum_import", [run, first.source_url, [first, pending], false]);
+      const path = "a".repeat(64) + ".webp";
+      assert.equal(await call(db, "tsum_image_write", [[{ id: first.id, status: "stored", object_path: path,
+        source_page: first.source_url, source_image: "https://source.example/thumb.webp", terms: "https://source.example/about",
+        basis: "本人向けの検証画像" }]]), 1);
+      assert.equal(await call(db, "tsum_image_write", [[{ id: first.id, status: "failed", reason: "再試行" }]]), 0);
+      await db.query("insert into storage.objects values ('tsum-private-thumbnails',$1),('tsum-thumbnails',$1),('other',$1)", [path]);
       const trace = { id: first.id, skillMax: 6, lastReturn: "2026-12-26", proofs: [], conflicts: [] };
       const native = await call(db, "tsum_native_apply", [randomUUID(), first.source_url, [{ ...first, trace }]]);
       assert.equal(native.skipped, 1);
@@ -200,6 +216,11 @@ for (const defaults of [false, true]) test(`Tsum migration, transactional operat
     await as(db, "authenticated", outsider, async () => {
       await assert.rejects(call(db, "tsum_state"), denied);
       assert.equal(await call(db, "tsum_native_status"), null);
+      assert.deepEqual(await call(db, "tsum_image_records"), []);
+      assert.equal(await call(db, "tsum_image_object", [first.id]), null);
+      const objects = await db.query("select bucket_id from storage.objects");
+      assert.deepEqual(objects.rows, [{ bucket_id: "other" }]);
+      await assert.rejects(db.query("insert into storage.objects values ('tsum-private-thumbnails','blocked')"), /row-level security/);
       await assert.rejects(call(db, "tsum_import", [randomUUID(), first.source_url, [first], true]), denied);
       assert.deepEqual((await db.query("select * from tsum_private.master")).rows, []);
     });
@@ -207,6 +228,12 @@ for (const defaults of [false, true]) test(`Tsum migration, transactional operat
     await as(db, "authenticated", owner, async () => {
       assert.deepEqual((await call(db, "tsum_state")).progress, {});
       assert.equal((await call(db, "tsum_catalog")).rows.length, 2);
+      const records = await call(db, "tsum_image_records");
+      assert.equal(records[0].status, "stored");
+      assert.equal(Object.hasOwn(records[0], "object_path"), false);
+      assert.equal(await call(db, "tsum_image_object", [first.id]), "a".repeat(64) + ".webp");
+      await assert.rejects(call(db, "tsum_image_write", [[]]), denied);
+      assert.deepEqual((await db.query("select bucket_id from storage.objects")).rows, [{ bucket_id: "other" }]);
       const acquisition = await call(db, "tsum_native_status");
       assert.equal(acquisition.latest.status, "success");
       assert.equal(acquisition.traces[0].skill_max, 6);
@@ -253,6 +280,8 @@ for (const defaults of [false, true]) test(`Tsum migration, transactional operat
       assert.deepEqual(await call(db, "tsum_state"), current);
     });
     await as(db, "authenticated", second, async () => {
+      assert.deepEqual(await call(db, "tsum_image_records"), []);
+      assert.equal(await call(db, "tsum_image_object", [first.id]), null);
       assert.deepEqual((await call(db, "tsum_state")).progress, {});
       assert.deepEqual((await call(db, "tsum_state")).plays, []);
       assert.deepEqual((await db.query("select * from tsum_private.operations")).rows, []);

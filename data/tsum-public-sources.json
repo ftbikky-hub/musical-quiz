@@ -160,5 +160,25 @@
       }
     }
   ],
-  "images": []
+  "images": [],
+  "imageCatalog": {
+    "scope": "owner-private",
+    "url": "https://www.tsumtsum.app/tsum/",
+    "terms": "https://www.tsumtsum.app/about/",
+    "checked": "2026-12-28",
+    "termsTextSha256": "e1f6bb3e7f6bb7dc71cd7a6cbef358a059fbf0c2eb47b4204bb406a7939139ba",
+    "basis": "公開図鑑に掲載済みのサムネイル。運営案内に私的な保存を禁止する記載が見当たらない範囲で、著作権法30条の本人による私的使用を前提に本人専用ストレージへ保存する。公開転載の許諾を示すものではない。",
+    "aliases": [
+      {
+        "name": "マグニフィコ王",
+        "detail": "/tsum/magnifico/",
+        "evidence": "https://xn--bdka7fb.jp/170653.html"
+      },
+      {
+        "name": "ヒーロースタイルスティッチ〈変身〉",
+        "detail": "/tsum/stitchtrans/",
+        "evidence": "https://xn--bdka7fb.jp/202429.html"
+      }
+    ]
+  }
 }

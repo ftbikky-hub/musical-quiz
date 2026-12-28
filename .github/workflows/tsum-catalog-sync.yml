@@ -4,7 +4,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [daily, bootstrap]
+        options: [daily, bootstrap, images]
         default: daily
         description: Public source collection mode
   push:
@@ -27,7 +27,7 @@ jobs:
   sync:
     if: github.ref == 'refs/heads/main' && vars.TSUM_CATALOG_SYNC_ENABLED != 'false'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       TSUM_SUPABASE_URL: ${{ vars.TSUM_SUPABASE_URL || secrets.NEXT_PUBLIC_SUPABASE_URL }}
       TSUM_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.TSUM_SUPABASE_SERVICE_ROLE_KEY || secrets.SUPABASE_SERVICE_ROLE_KEY }}
