@@ -25,6 +25,7 @@ reviewedMigrations.push('migrations/20261227162910_tsum_collection.sql');
 reviewedMigrations.push('migrations/20261227171728_tsum_native_sources.sql');
 reviewedMigrations.push('migrations/20261228080600_tsum_box_reclassification.sql');
 reviewedMigrations.push('migrations/20261228090000_tsum_private_images.sql');
+reviewedMigrations.push('migrations/20261228100000_tsum_merge_duplicate_variants.sql');
 const operations = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
 const readonly = { anon: ['SELECT'], authenticated: ['SELECT'], service_role: [] };
 const expectations = {

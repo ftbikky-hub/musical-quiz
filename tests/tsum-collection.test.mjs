@@ -124,6 +124,7 @@ test("catalog acquisition honors robots and checks edition and licensing before 
 
 const migration = await readFile(new URL("../supabase/migrations/20261227162910_tsum_collection.sql", import.meta.url), "utf8");
 const nativeMigration = await readFile(new URL("../supabase/migrations/20261227171728_tsum_native_sources.sql", import.meta.url), "utf8");
+const mergeDuplicates = await readFile(new URL("../supabase/migrations/20261228100000_tsum_merge_duplicate_variants.sql", import.meta.url), "utf8");
 const owner = "00000000-0000-4000-8000-000000000001";
 const second = "00000000-0000-4000-8000-000000000002";
 const outsider = "00000000-0000-4000-8000-000000000003";
@@ -152,6 +153,7 @@ async function setup(db, defaults) {
   await db.exec(nativeMigration);
   await db.exec(await readFile(new URL("../supabase/migrations/20261228080600_tsum_box_reclassification.sql", import.meta.url), "utf8"));
   await db.exec(await readFile(new URL("../supabase/migrations/20261228090000_tsum_private_images.sql", import.meta.url), "utf8"));
+  await db.exec(mergeDuplicates);
   await db.query("insert into tsum_private.owners values ($1),($2)", [owner, second]);
   await db.query("insert into tsum_private.image_owner(user_id) values ($1)", [owner]);
 }
@@ -164,6 +166,59 @@ async function as(db, role, uid, callback) {
 }
 const call = async (db, name, args = []) => (await db.query(`select public.${name}(${args.map((_, i) => "$" + (i + 1)).join(",")}) as value`, args)).rows[0].value;
 const command = (kind, args) => ({ kind, id: randomUUID(), ...args });
+
+test("merge two duplicate variants and preserve explicit unowned progress and old-name searches", async () => {
+  const db = new PGlite();
+  try {
+    await setup(db, false);
+    const unverified = { category: "unknown", steps: null, display_rule: null, release_date: null };
+    const former = [
+      row("magnifico-old", "マグニフィコ", { ...unverified, collection_order: 825 }),
+      row("stitch-old", "スティッチ（変身）", { ...unverified, collection_order: 1000 }),
+    ];
+    const official = [
+      row("magnifico", "マグニフィコ王", { category: "limited", release_date: "2024-11-01" }),
+      row("stitch-hero", "ヒーロースタイルスティッチ〈変身〉", { category: "limited", release_date: "2026-06-01" }),
+    ];
+    const regular = row("stitch", "スティッチ");
+    const path = "a".repeat(64) + ".webp";
+    await as(db, "service_role", null, async () => {
+      await call(db, "tsum_import", [randomUUID(), regular.source_url, [...former, ...official, regular], false]);
+      await call(db, "tsum_image_write", [[former[1], official[1]].map(tsum => ({
+        id: tsum.id, status: "stored", object_path: path, source_page: tsum.source_url,
+        source_image: "https://source.example/thumb.webp", terms: "https://source.example/about", basis: "試験用",
+      }))]);
+    });
+    const op = command("progress", { tsum_id: former[1].id, change: { type: "set", copies: 0 } });
+    await as(db, "authenticated", owner, () => call(db, "tsum_save", [op]));
+    await db.exec(mergeDuplicates);
+    await db.exec(mergeDuplicates);
+
+    await as(db, "authenticated", owner, async () => {
+      const { rows } = await call(db, "tsum_catalog");
+      assert.equal(rows.length, 3);
+      assert.equal(rows.find(tsum => tsum.id === regular.id).category, "permanent");
+      for (const [index, old] of former.entries()) {
+        const results = rows.filter(tsum => [tsum.name, ...tsum.aliases]
+          .some(name => searchKey(name).includes(searchKey(old.name))));
+        assert.deepEqual(results.map(tsum => tsum.id), [official[index].id]);
+        assert.equal(results[0].collection_order, old.collection_order);
+      }
+      const saved = await call(db, "tsum_state");
+      assert.deepEqual(saved.progress, { [official[1].id]: progress(0) });
+      assert.equal(await call(db, "tsum_image_object", [official[1].id]), path);
+      const history = await db.query("select tsum_id from tsum_private.operations where id = $1", [op.id]);
+      assert.equal(history.rows[0].tsum_id, official[1].id);
+    });
+    await as(db, "service_role", null, async () => {
+      const run = await call(db, "tsum_import", [randomUUID(), regular.source_url, former, false]);
+      assert.equal(run.held, 2);
+      assert.equal(run.added, 0);
+    });
+  } finally {
+    await db.close();
+  }
+});
 
 for (const defaults of [false, true]) test(`Tsum migration, transactional operations and RLS (old default grants ${defaults})`, async () => {
   const db = new PGlite();
