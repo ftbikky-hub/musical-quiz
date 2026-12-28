@@ -30,6 +30,7 @@ reviewedMigrations.push('migrations/20261228110000_tsum_exclude_skill_variants.s
 reviewedMigrations.push('migrations/20261228111000_tsum_reviewed_growth_requirements.sql');
 reviewedMigrations.push('migrations/20261228120000_tsum_complete_growth_catalog.sql');
 reviewedMigrations.push('migrations/20261228130000_tsum_review_debut_dates.sql');
+reviewedMigrations.push('migrations/20261228131000_tsum_record_reviewed_debut_typo.sql');
 const operations = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
 const readonly = { anon: ['SELECT'], authenticated: ['SELECT'], service_role: [] };
 const expectations = {

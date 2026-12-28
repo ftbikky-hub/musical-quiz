@@ -81,6 +81,24 @@ test("verified growth tables override generic effect levels while conflicts and 
   assert.equal(partial.level, null);
 });
 
+test("a reviewed release-date typo does not conceal a new source conflict", () => {
+  const saved = { id: "test-colorful", name: "検証セット", aliases: [], category: "limited", steps: [1, 2],
+    release_date: "2024-01-04", collection_order: null };
+  const wrong = { name: saved.name, source: "skill-guide", publisher: "guide-public", authority: "reference",
+    url: "https://guide.example/161335.html", event: "catalog", date: "2023-01-04", category: "unknown",
+    steps: null, level: null, collectionOrder: null, detail: null };
+  const accepted = { ...wrong, source: "reviewed-release-date", url: "https://guide.example/161320.html",
+    date: saved.release_date, rejectedDebut: { url: wrong.url, date: wrong.date } };
+  const traces = [{ id: saved.id, skillMax: 3, lastReturn: null, proofs: [wrong, accepted], conflicts: [] }];
+  const repeated = reconcile([wrong], [saved], traces, "daily");
+  assert.deepEqual(repeated.discrepancies, []);
+  assert.equal(repeated.updates[0].release_date, saved.release_date);
+  assert.ok(repeated.updates[0].trace.proofs.some(proof => proof.rejectedDebut?.date === wrong.date));
+  const changed = reconcile([{ ...wrong, date: "2024-01-06" }], [saved], traces, "daily");
+  assert.equal(changed.updates[0].release_date, saved.release_date);
+  assert.match(changed.discrepancies[0].reason, /初登場日/);
+});
+
 test("acquisition denies blocked URLs and incomplete indexes, and returns status without dropping data", async () => {
   const log = [];
   const fetcher = makeFetcher(async url => {
