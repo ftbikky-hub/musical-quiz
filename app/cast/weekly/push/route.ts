@@ -10,7 +10,7 @@ export async function POST(request: Request) {
 
   try {
     const raw = await request.text();
-    if (raw.length > 4096) return new Response(null, { status: 400 });
+    if (raw.length > 8192) return new Response(null, { status: 400 });
     const body = JSON.parse(raw);
     const endpoint = body?.endpoint;
     if (typeof endpoint !== "string" || endpoint.length > 2048 || !isPushEndpoint(endpoint))
@@ -35,7 +35,9 @@ export async function POST(request: Request) {
       const saved = await db.from("wc_push_subscriptions").select("endpoint,keys").eq("endpoint", endpoint).is("disabled_at",null).maybeSingle();
       if (saved.error) return new Response(null, { status: 503 });
       if (!saved.data) return new Response(null, { status: 404 });
+      if (typeof body.testId !== "string" || !/^[a-f0-9-]{36}$/.test(body.testId)) return new Response(null, {status:400});
       await sendCastPush(saved.data, await pushConfig(db), {
+        testId: body.testId,
         title: "キャスト変更通知", body: "通知サービスへの送信テストです。端末に表示されたことを確認してください。",
       });
       return new Response(null, { status: 204 });
@@ -45,11 +47,18 @@ export async function POST(request: Request) {
         typeof p256dh !== "string" || !/^[\w-]{87}$/.test(p256dh) ||
         typeof auth !== "string" || !/^[\w-]{22}$/.test(auth))
       return new Response(null, { status: 400 });
+    const previousEndpoint = body.previousEndpoint;
+    if (previousEndpoint !== undefined && (typeof previousEndpoint !== "string" || previousEndpoint.length > 2048 || !isPushEndpoint(previousEndpoint))) return new Response(null, {status:400});
     const saved = await db.from("wc_push_subscriptions").upsert({
       endpoint, keys: { p256dh, auth }, audience: body.audience, updated_at: new Date().toISOString(),
       disabled_at:null,last_seen_at:new Date().toISOString(),
     }, { onConflict: "endpoint" });
-    return new Response(null, { status: saved.error ? 503 : 204 });
+    if (saved.error) return new Response(null, {status:503});
+    if (previousEndpoint && previousEndpoint !== endpoint) {
+      const old = await db.from("wc_push_subscriptions").update({disabled_at:new Date().toISOString()}).eq("endpoint",previousEndpoint);
+      if (old.error) return new Response(null, {status:503});
+    }
+    return new Response(null, {status:204});
   } catch {
     return new Response(null, { status: 503 });
   }

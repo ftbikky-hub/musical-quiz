@@ -2,21 +2,11 @@
 
 import { useEffect, useState } from "react";
 import styles from "./weekly.module.css";
-
-async function pushRequest(body: object) {
-  const response = await fetch("/cast/weekly/push", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!response.ok) throw new Error(response.status === 403
-    ? "所有者としてログインし直してください。"
-    : "通知設定または配信に失敗しました。");
-  return response;
-}
+import { applicationKey, castRegistration, deliveryState, pushRequest, reconcileCastPush, sameKey } from "./push-client";
 
 type DeliveryAudit = {
   attempted_at: string | null; gateway_status: number | null;
+  accepted_at: string | null; expires_at: string | null; display_error: string | null;
   error_code: string | null; received_at: string | null; displayed_at: string | null;
 };
 export function PushSettings({ publicKey }: { publicKey: string }) {
@@ -31,25 +21,20 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
     let active = true;
     async function load() {
       try {
-        const registration = await navigator.serviceWorker?.getRegistration("/cast/weekly");
-        if(registration) void registration.update().catch(()=>{});
-        const subscription = await registration?.pushManager?.getSubscription();
-        if (!subscription) return;
-        const response = await pushRequest({ action: "status", endpoint: subscription.endpoint });
-        const saved = await response.json();
+        const saved = await reconcileCastPush(publicKey);
         if (active && saved) {
           setAudience(saved.audience);
           setEnabled(true);
           setDeviceId(saved.id.slice(0,8));
           setDeliveries(saved.deliveries ?? []);
         }
-      } catch {
-        // The subscribe and test buttons report request errors to the owner.
+      } catch (error) {
+        if (active) setMessage(error instanceof Error ? error.message : "通知の接続を確認できません。");
       }
     }
     void load();
     return () => { active = false; };
-  }, []);
+  }, [publicKey]);
 
   async function update(action: "subscribe" | "disable" | "test") {
     setBusy(true);
@@ -59,24 +44,44 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
         throw new Error("iPhoneではホーム画面に追加したアプリから通知を設定してください。");
       if (action === "subscribe" && await Notification.requestPermission() !== "granted")
         throw new Error("端末の設定で通知を許可してください。");
-      await navigator.serviceWorker.register("/cast-alerts-sw.js", { scope: "/cast/" });
-      const registration = await navigator.serviceWorker.ready;
+      const registration = await castRegistration();
       let subscription = await registration.pushManager.getSubscription();
       if (action === "subscribe") {
-        const key = atob(publicKey.replaceAll("-", "+").replaceAll("_", "/").padEnd(88, "="));
+        const key = applicationKey(publicKey);
+        const previousEndpoint = subscription?.endpoint;
+        if (subscription && !sameKey(subscription.options.applicationServerKey, key)) {
+          if (!await subscription.unsubscribe()) throw new Error("古い通知登録を解除できません。");
+          subscription = null;
+        }
         subscription ??= await registration.pushManager.subscribe({
-          userVisibleOnly: true, applicationServerKey: Uint8Array.from(key, (c) => c.charCodeAt(0)),
+          userVisibleOnly: true, applicationServerKey: key,
         });
-        await pushRequest({ ...subscription.toJSON(), action, audience });
+        await pushRequest({ ...subscription.toJSON(), action, audience, previousEndpoint });
         setEnabled(true);
         setMessage(audience === "all" ? "この端末で全作品の変更通知を受け取ります。" : "この端末でお気に入り俳優の変更通知を受け取ります。");
       } else if (subscription) {
-        await pushRequest({ action, endpoint: subscription.endpoint });
+        if (action === "test") {
+          const testId = crypto.randomUUID();
+          const result = new Promise<string>((resolve) => {
+            const timer = setTimeout(() => { navigator.serviceWorker.removeEventListener("message", listener); resolve("30秒以内に端末表示処理を確認できませんでした。未配信・通信不通・表示設定を確認してください。"); }, 30000);
+            function listener(event: MessageEvent) {
+              if (event.data?.type !== "CAST_PUSH_TEST" || event.data.testId !== testId) return;
+              clearTimeout(timer); navigator.serviceWorker.removeEventListener("message", listener);
+              resolve(event.data.stage === "displayed" ? "端末の表示処理が完了しました。通知が実際に見えたことも確認してください。" : "端末で通知を表示できませんでした。iPhoneの通知設定を確認してください。");
+            }
+            navigator.serviceWorker.addEventListener("message", listener);
+          });
+          await pushRequest({action, endpoint: subscription.endpoint, testId});
+          setMessage("通知サービス受付済み。端末の表示処理を最大30秒待っています。");
+          setMessage(await result);
+        } else {
+          await pushRequest({ action, endpoint: subscription.endpoint });
+        }
         if (action === "disable") {
           await subscription.unsubscribe();
           setEnabled(false);
         }
-        setMessage(action === "disable" ? "この端末の通知を停止しました。" : "通知サービスがテストを受け付けました。iPhoneの表示を確認してください。");
+        if (action === "disable") setMessage("この端末の通知を停止しました。");
       } else {
         setMessage("この端末は通知を登録していません。");
       }
@@ -111,10 +116,33 @@ export function PushSettings({ publicKey }: { publicKey: string }) {
           {d.error_code ? "送信失敗 "+d.error_code : d.gateway_status ? "通知サービス受付 HTTP "+d.gateway_status : "旧記録（詳細未記録）"}
           {" ／ "}{d.received_at ? "端末受信あり":"端末受信未確認"}
           {" ／ "}{d.displayed_at ? "表示処理完了":"表示未確認"}
+          {["unconfirmed","expired-unconfirmed","display-failed"].includes(deliveryState(d)) && " ／ 要確認：受付済みでも端末表示を確認できていません"}
         </li>)}</ul>:<p>配信記録はありません。</p>}
       </details>
     </section>
   );
+}
+
+export function PushMaintenance({publicKey}: {publicKey: string}) {
+  const [warning, setWarning] = useState("");
+  useEffect(() => {
+    let active = true, running = false;
+    async function sync() {
+      if (running || document.visibilityState === "hidden") return;
+      running = true;
+      try {
+        const saved = await reconcileCastPush(publicKey);
+        if (active) setWarning(saved?.deliveries?.some((d: DeliveryAudit) =>
+          ["unconfirmed","expired-unconfirmed","display-failed"].includes(deliveryState(d)))
+          ? "通知サービス受付後、iPhoneでの表示を確認できていない通知があります。" : "");
+      } catch (e) { if (active) setWarning(e instanceof Error ? e.message : "通知の接続を確認できません。"); }
+      finally { running = false; }
+    }
+    void sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => { active = false; document.removeEventListener("visibilitychange", sync); };
+  }, [publicKey]);
+  return warning ? <p role="status">{warning} <a href="/cast/weekly?tab=alerts&settings=1">通知設定で確認する →</a></p> : null;
 }
 
 export function PostDraft({ initial }: { initial: string }) {
