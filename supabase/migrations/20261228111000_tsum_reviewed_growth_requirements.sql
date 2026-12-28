@@ -58,10 +58,10 @@ begin
     select * into current from tsum_private.master where name = entry.name;
     if not found then continue; end if;
     if current.steps is not null then
-      if entry.steps is not null and current.steps is distinct from entry.steps::smallint[] then
+      if entry.steps is null then continue; end if;
+      if current.steps is distinct from entry.steps::smallint[] then
         raise exception 'Reviewed growth requirements conflict with the master for %', entry.name;
       end if;
-      continue;
     end if;
 
     proof := jsonb_build_object(
