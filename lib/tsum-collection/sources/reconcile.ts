@@ -37,7 +37,6 @@ export function catalogCoverage(rows: Tsum[], traces: Trace[]): AcquisitionRepor
     if (row.release_date !== null) coverage.dated++;
     if (row.steps !== null || byId.get(row.id)?.skillMax != null) coverage.level++;
     if (row.steps !== null) coverage.steps++;
-    if (row.image_url && row.image_license) coverage.images++;
     const proofs = byId.get(row.id)?.proofs ?? [];
     if (new Set(proofs.filter(proof => proof.event !== "return").map(proof => proof.publisher)).size >= 2) coverage.corroborated++;
   }

@@ -26,7 +26,15 @@
 - 通常BOXの常駐、期間限定、BOX＋、報酬などは区分付きの一覧と新ツムの月次告知から照合する。月次告知に両BOXの新ツムが載る場合は各ツムの入手方法を参照する。旧常駐4種は個別資料で通常BOXからの排出終了と復活を確認した。「一覧から消えた」だけのツムや資料間の分類が異なるツムは保留する。
 - 分類変更は明示された排出終了、または現在の区分を示す公式資料や独立した複数の資料に基づき、更新前後の分類を記録する。変更中にマスタが更新されていた場合は保留する。分類変更で所持・育成データは更新しない。確定済み育成数の変更は、進捗への影響を確認する専用の移行で行う。
 
-確認済みの事実と出典URLを保存する。記事本文・画像・表の構成は掲載しない。ボイスの有無だけが期間限定の常駐ツムと、ツムそのものが限定の場合を混同しない。画像は再掲載とサムネイルの作成が認められたものに限って、160pxのWebPを生成して専用バケットに保存する。URLは内容ハッシュで固定し、キャッシュは最長1年、表示は遅延読み込みを使用する。現在、確認した公開サイトにはゲーム画像の再掲載許諾を確認できる表示がなく、当該画像を取り込んでいない。一覧は画像未確認の行でも名称で利用できる。
+事実と出典URLを保存する。ボイスの有無だけが期間限定の常駐ツムと、ツムそのものが限定の場合を混同しない。
+
+### 本人限定の画像
+
+本人の私的使用を前提に、取得条件を確認した公開ページの画像を使う。図鑑の日本版表示、名称、別版、索引番号とツムの個別ページを照合する。同じ版の別表記は個別資料と最大スコア・スキルを照合したものを登録する。案内本文が変わった図鑑は利用条件を再確認するまで取得を停止する。アクセス制限の回避やゲーム内部ファイルの抽出は行わない。[著作権法30条](https://laws.e-gov.go.jp/law/345AC0000000048#Mp-At_30) · [図鑑の運営案内](https://www.tsumtsum.app/about/) · [図鑑のrobots.txt](https://www.tsumtsum.app/robots.txt)
+
+公式告知も調査する。集合画像やバナーは個別ツムの証拠がある場合に限り候補にする。攻略・裏ワザ徹底ガイドは複製等の禁止を明示しているため、画像提供元として使用しない。該当する画像がない行には頭文字を表示する。[LINE GAME公式告知](https://linegame-official.blog.jp/archives/cat_1272129.html) · [ゲームの利用規約](https://terms2.line.me/LGTMTM_term/sp?lang=ja) · [別の攻略サイトの条件](https://xn--bdka7fb.jp/privacy-policy)
+
+画像は最大160pxのWebPにして `tsum-private-thumbnails` に保存する。本人のセッションを検証したアプリの経路からだけ表示し、Storageへの直接アクセスと署名URL発行をアプリの利用者ロールから禁止する。ブラウザと共有キャッシュには保存させず、表示位置に近い画像だけを取得する。従来の `tsum-thumbnails` バケットも非公開化する。画像の状態・確認日時・出典・条件・未取得理由は「新ツム管理」の画像取得状況から確認できる。
 
 - [日本版の索引](https://www.tsumtsum.app/tsum/) ／ [運営方針と権利表示](https://www.tsumtsum.app/about/)
 - [歴史的な育成必要数](https://xn--bdka7fb.jp/4139.html) ／ [ハピネスBOXの対象](https://xn--bdka7fb.jp/happinesstsum) ／ [ハピネスツムの初登場日](https://xn--bdka7fb.jp/2077.html) ／ [権利表示](https://xn--bdka7fb.jp/privacy-policy)
@@ -37,18 +45,18 @@
 
 `data/tsum-public-sources.json` に当日確認した公開取得元・本文範囲・利用条件を記録している。取得時は robots.txt を照合し、同一ホストの間隔とレスポンス上限を持つ。エラーが起きた資料は「公開資料からの自動取得」に表示し、その資料に由来する既存データを削除しない。
 
-- 管理画面の「公開資料を再取得」は日常用の短い実行。GitHub Actions の **Tsum catalog sync** は12:15 JSTに毎日起動し、日常の索引・新着発表を確認する。Actionsから `daily` / `bootstrap` を指定して手動実行できる。部分失敗のある実行結果もアプリとActionsに残り、失敗時はActionsの通知対象になる。
+- 管理画面の「公開資料を再取得」は日常用の短い実行。GitHub Actions の **Tsum catalog sync** は12:15 JSTに毎日起動し、索引・新着発表と画像を確認する。新規登録したツムを優先し、未取得は次回以降に再照合する。画像の取得済みIDと元画像URLは再取得を省き、縮小後の同一ファイルは内容ハッシュで共有する。Actionsから `daily` / `bootstrap` / `images` を手動実行できる。`images` は画像だけを一括照合する。失敗の詳細はアプリとActionsに残る。
 - GitHub Actionsは既存のリポジトリシークレット `NEXT_PUBLIC_SUPABASE_URL` と `SUPABASE_SERVICE_ROLE_KEY` を使用する。ツム専用の `TSUM_SUPABASE_URL` / `TSUM_SUPABASE_SERVICE_ROLE_KEY` が設定されていれば優先する。停止時は `TSUM_CATALOG_SYNC_ENABLED=false` を設定する。
 - 初回の広範囲照合は `npm run tsum:sync -- --dry-run --mode bootstrap --detail-limit 800 --cache .cache/tsum --output /path/to/report.json` で実行する。Cache は直近24時間の取得済みHTMLを再利用する。レポートはこのアプリが公開HTMLから生成する。書き込む前に項目数と差異・保留理由を確認する。`--dry-run` を外すと、指定のSupabaseに適用する。
 - Macでの引き継ぎも同じコマンドを実行する。取得に必要なドメインは `www.tsumtsum.app`、`xn--bdka7fb.jp`、`linegame-official.blog.jp`。条件確認用は `terms2.line.me` と `www.lycorp.co.jp`。追加資料や画像ドメインは利用条件と接続許可を確認後に追加する。Cloud では初めの接続拒否後、公開設定を変更して5ドメインで実ページを照合した。LINEヤフーの公式リリースは個別に確認したが、robots.txt確認時の実行差異があるためジョブの既定経路には含めていない。
-- 外部の整理済みCSV／JSONがなくても上記の処理は動作する。手動補正には管理画面の取り込みを使用できる。画像を追加する場合の `images` 設定は `name`、`url`、`terms`、`license`、`scope: "public-rehosting"` を指定する。サムネイル作成も許可の範囲に含める。
+- 追加の画像取得元は、本人限定での保存と縮小に適合する場合に `images` に登録する。設定は `name`、`url`、`terms`、`license`、`scope: "owner-private"` と、必要に応じて `sourcePage` を指定する。
 
 ## 配備・復旧
 
 - 最新 `main` を取得し、`git diff origin/main...HEAD`、`npm run test:supabase`、`npm run test:resume`、`npm run build -- --webpack` を確認する。必要に応じて最新の本番構成と関係するテストを比較し、公開済み機能の差分を確認する。
-- 初期マスタの取得結果と既存機能の回帰を確認してから、個人用 **NotreDameProject** に `20261227162910_tsum_collection.sql`、`20261227171728_tsum_native_sources.sql`、`20261228080600_tsum_box_reclassification.sql` を順に適用する。既存テーブルやプロジェクト全体の baseline を再投入しない。`tsum_private` は Data API の exposed schemas に追加せず、`public.tsum_*` のRPCだけを公開する。
+- 個人用 **NotreDameProject** のツム用マイグレーションは `20261227162910_tsum_collection.sql`、`20261227171728_tsum_native_sources.sql`、`20261228080600_tsum_box_reclassification.sql`、`20261228090000_tsum_private_images.sql` を順に適用する。画像用マイグレーションは登録済み本人が1名の場合、そのユーザーを画像利用者に登録する。初期配備時など登録済み本人が1名でない場合は、管理接続で本人のIDを確認して `tsum_private.image_owner` に登録するまで画像同期は停止する。`tsum_private` は Data API の exposed schemas に追加しない。
 - 管理権限のあるDB接続で、本人の既存Supabase Auth UUIDを確認して `insert into tsum_private.owners(user_id) values ('本人のAuth UUID');` を実行する。表示名・観劇用Cookieから本人IDを推定しない。作品や劇場、観劇履歴等のテーブルへのDDL・DMLは不要。
 - 個人データは「新ツム管理」から復元用JSON・育成状況CSVを保存できる。JSON復元は育成・残高・プレイ記録・ガチャ計画を置き換える。CSV復元は記載行の育成状況を置き換える。マスタID照合と件数を確認してから適用する。マスタは同じ画面でJSON出力する。運用上の全量バックアップは管理接続で `pg_dump --schema=tsum_private --format=custom` を取り、安全な管理先に保存する。
 - アプリの切り戻しはまず同期を停止し、専用ブランチのアプリ変更をrevertする。専用DBを残せば再配備後に同じデータを読める。DBを廃止する場合は専用スキーマと関数のバックアップを確認し、アプリ利用停止後に別の承認済みマイグレーションで `public.tsum_catalog()`、`public.tsum_state()`、`public.tsum_save(jsonb)`、`public.tsum_import(uuid,text,jsonb,boolean)`、`public.tsum_sync_failure(uuid,text,text)` および `tsum_private` の依存を確認して削除する。
 
-追加の有料サービスを前提としない。画像・配信元の許諾、初期マスタの件数確認、本番の本人登録・DB適用・定期実行の初回成功は公開前に確認する。
+追加の有料サービスを前提としない。本番反映時は画像取得条件、本人だけが画像を表示できること、初回の定期更新結果を確認する。

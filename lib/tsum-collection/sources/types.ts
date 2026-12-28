@@ -48,17 +48,27 @@ export type ImagePermission = {
   url: string;
   terms: string;
   license: string;
-  scope: "public-rehosting";
+  scope: "owner-private" | "public-rehosting";
+  sourcePage?: string;
 };
 
-export type SourcePolicy = { sources: Source[]; images: ImagePermission[] };
+export type ImageCatalog = {
+  scope: "owner-private";
+  url: string;
+  terms: string;
+  checked: string;
+  termsTextSha256: string;
+  basis: string;
+  aliases: { name: string; detail: string; evidence: string }[];
+};
+export type SourcePolicy = { sources: Source[]; images: ImagePermission[]; imageCatalog?: ImageCatalog };
 export type Proof = Pick<Claim, "source" | "publisher" | "url" | "event" | "date" | "category" | "steps" | "level" | "collectionOrder" | "skillDetail">;
 export type Trace = { id: string; skillMax: number | null; lastReturn: string | null; proofs: Proof[]; conflicts: string[] };
 export type Update = Tsum & { trace?: Trace; categoryChangeFrom?: Category };
 
 export type AcquisitionReport = {
   id: string;
-  mode: "bootstrap" | "daily";
+  mode: "bootstrap" | "daily" | "images";
   status: "success" | "partial" | "failed";
   startedAt: string;
   sources: SourceResult[];
@@ -72,4 +82,5 @@ export type AcquisitionReport = {
   discrepancies: { name: string; reason: string; urls: string[] }[];
   coverage: { count: number; category: Record<Category, number>; dated: number; level: number; steps: number; images: number; corroborated: number };
   errors: string[];
+  imageSync?: { stored: number; failed: number; unavailable: number };
 };

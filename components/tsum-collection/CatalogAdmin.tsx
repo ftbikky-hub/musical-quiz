@@ -198,8 +198,11 @@ export function CatalogAdmin({ catalog, account, busy, save, refresh }: {
   const [page, setPage] = useState(1);
   const latest = catalog.native?.latest;
   const traces = new Map(catalog.native?.traces.map(row => [row.id, row]));
-  const matches = catalog.rows.filter(row => filter === "all" || (filter === "unknown" ? row.steps === null || row.category === "unknown"
-    : filter === "display" ? row.display_rule === null : !row.image_url));
+  const images = new Map(catalog.images?.map(row => [row.id, row]));
+  const imageCount = catalog.images?.filter(row => row.status === "stored").length ?? 0;
+  const matches = catalog.rows.filter(row => filter === "all" || filter === "image-status" ||
+    (filter === "unknown" ? row.steps === null || row.category === "unknown"
+      : filter === "display" ? row.display_rule === null : images.get(row.id)?.status !== "stored"));
   const pages = Math.max(1, Math.ceil(matches.length / 36));
   const boundedPage = Math.min(page, pages);
   async function sync() {
@@ -231,16 +234,28 @@ export function CatalogAdmin({ catalog, account, busy, save, refresh }: {
       <div className={styles.sectionHead}><h2>マスタの確認状況</h2>
         <label>表示<select value={filter} onChange={e => { setFilter(e.target.value); setPage(1); }}>
           <option value="unknown">育成数・分類の確認待ち</option><option value="display">進捗％の確認待ち</option>
-          <option value="images">画像未登録</option><option value="all">すべて</option>
+          <option value="images">画像未登録</option><option value="image-status">画像取得状況</option><option value="all">すべて</option>
         </select></label>
       </div>
       <p>登録 {numberLabel(catalog.rows.length)} 種 ／ 育成数確認済み {numberLabel(catalog.rows.filter(row => row.steps !== null).length)} 種
-        {" ／ "}画像登録 {numberLabel(catalog.rows.filter(row => row.image_url).length)} 種</p>
-      <ul className={styles.goalList}>{matches.slice((boundedPage - 1) * 36, boundedPage * 36).map(row => <li key={row.id}>
+        {" ／ "}画像登録 {numberLabel(imageCount)} 種</p>
+      <ul className={styles.goalList}>{matches.slice((boundedPage - 1) * 36, boundedPage * 36).map(row => {
+        const image = images.get(row.id);
+        return <li key={row.id}>
         <strong>{row.name}</strong><span>{categories[row.category]}</span><span>{row.release_date ?? "登場日確認待ち"}</span>
         <span>{maxCopies(row.steps) ?? "—"} 体</span><span>SL上限 {(row.steps === null ? traces.get(row.id)?.skill_max ?? "—" : row.steps.length + 1)}</span>
         {traces.get(row.id)?.last_return && <span>直近の確認済み復活 {traces.get(row.id)?.last_return}</span>}<a href={row.source_url} target="_blank" rel="noreferrer">出典 ↗</a>
-      </li>)}</ul>
+        {(filter === "images" || filter === "image-status") && <details>
+          <summary>{image?.status === "stored" ? "画像取得済み" : image?.status === "failed" ? "画像取得失敗" :
+            image?.status === "unavailable" ? "取得可能な画像なし" : "画像確認待ち"}</summary>
+          {image?.reason && <p>{image.reason}</p>}
+          {image?.basis && <p>{image.basis}</p>}
+          {image && <p>確認日 {dateTime(image.checked_at)}</p>}
+          {image?.source_page && <a href={image.source_page} target="_blank" rel="noreferrer">画像の出典 ↗</a>}
+          {image?.terms && <> ／ <a href={image.terms} target="_blank" rel="noreferrer">利用条件 ↗</a></>}
+        </details>}
+      </li>;
+      })}</ul>
       {matches.length > 36 && <div className={styles.pagination}><button disabled={boundedPage <= 1} onClick={() => setPage(boundedPage - 1)}>前へ</button>
         <span>{boundedPage} / {pages} ページ</span><button disabled={boundedPage >= pages} onClick={() => setPage(boundedPage + 1)}>次へ</button></div>}
     </section>
@@ -252,6 +267,7 @@ export function CatalogAdmin({ catalog, account, busy, save, refresh }: {
         <p>{dateTime(latest.startedAt)} · {latest.status === "success" ? "成功" : latest.status === "partial" ? "一部取得に失敗" : "失敗"}
           {" ／ "}照合候補 {latest.observed} 種 ／ 復活検出 {latest.returns} 種</p>
         <p>初登場日 {latest.coverage.dated} 種 ／ SL上限 {latest.coverage.level} 種 ／ 複数出典 {latest.coverage.corroborated} 種</p>
+        {latest.imageSync && <p>画像保存 {latest.imageSync.stored} 種 ／ 取得失敗 {latest.imageSync.failed} 種 ／ 画像なし {latest.imageSync.unavailable} 種</p>}
         <ul>{latest.sources.map(source => <li key={source.id}>{source.id} · {source.status === "ok" ? "取得済み" : source.status === "partial" ? "一部取得" : "失敗"} · {source.count}件
           {source.messages.map(message => <p key={message}>{message}</p>)}</li>)}</ul>
         {latest.errors.map(message => <p key={message}>{message}</p>)}

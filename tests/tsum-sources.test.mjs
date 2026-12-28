@@ -4,7 +4,8 @@ import sharp from "sharp";
 import { identityKey, parsePage, parseDate, parseFeed } from "../lib/tsum-collection/sources/html.ts";
 import { makeFetcher, acquireSource, parseSourcePolicy } from "../lib/tsum-collection/sources/acquire.ts";
 import { reconcile, catalogCoverage } from "../lib/tsum-collection/sources/reconcile.ts";
-import { runNativeCatalog, thumbnail } from "../lib/tsum-collection/sources/run.ts";
+import { runNativeCatalog } from "../lib/tsum-collection/sources/run.ts";
+import { imageTermsDigest, syncPrivateImages, thumbnail } from "../lib/tsum-collection/sources/private-images.ts";
 
 const site = { id: "japanese-tsum-index", publisher: "catalog-public", authority: "reference", kind: "index",
   url: "https://catalog.example/list", root: "main", itemPath: "/tsum/", adapter: "jp-catalog", minRows: 2,
@@ -133,4 +134,57 @@ test("licensed-image processing produces bounded content-addressable WebP input"
   assert.equal(image.format, "webp");
   assert.equal(image.width, 160);
   assert.equal(image.height, 120);
+});
+
+test("private image sync prioritizes new entries, reports missing thumbnails, and avoids re-fetching stored images", async () => {
+  const color = await sharp({ create: { width: 64, height: 64, channels: 4, background: "#aaddaa" } }).png().toBuffer();
+  const terms = "<main>本人用の画像保存を確認した資料</main>";
+  const settings = {
+    scope: "owner-private", url: "https://www.tsumtsum.app/tsum/", terms: "https://www.tsumtsum.app/about/",
+    checked: "2026-12-28", termsTextSha256: imageTermsDigest(terms), basis: "利用条件を確認した検証用資料", aliases: [],
+  };
+  const row = (name, slug, order, img) => `<a class="trow-link" href="/tsum/${slug}/">
+    <span class="trow-name"><span class="trow-no">No.${order}</span><strong>${name}</strong></span>
+    <span class="vers"><svg><circle fill="#e4002b"/></svg></span>${img ? `<img src="${img}">` : ""}</a>`;
+  const index = `<main>
+    ${row("先行ツム", "old", 1, "/media/old/thumb.webp")}
+    ${row("新顔ツム", "new", 2, "/media/new/thumb.webp")}
+    ${row("画像なし", "absent", 3, "/media/other/thumb.webp")}
+    ${Array.from({ length: 700 }, (_, i) => row(`検証用${i}`, `fixture${i}`, i + 4, "")).join("")}
+  </main>`;
+  const checked = [];
+  const uploaded = [];
+  const records = new Map();
+  const db = {
+    async rpc(name, args) {
+      if (name === "tsum_image_records") return { data: [...records.values()] };
+      assert.equal(name, "tsum_image_write");
+      for (const item of args.entries) records.set(item.id, { ...item, checked_at: new Date().toISOString() });
+      return { data: args.entries.length };
+    },
+    storage: { from(bucket) {
+      assert.equal(bucket, "tsum-private-thumbnails");
+      return { async upload(path, body, options) { uploaded.push({ path, length: body.length, options }); return {}; } };
+    } },
+  };
+  const fetcher = {
+    async page(url) { return url.href === settings.terms ? terms : index; },
+    async image(url) { checked.push(url.pathname); return color; },
+  };
+  const catalog = [
+    { id: "old", name: "先行ツム", collection_order: 1 }, { id: "new", name: "新顔ツム", collection_order: 2 },
+    { id: "absent", name: "画像なし", collection_order: 3 },
+  ];
+  const policy = { sources: [], images: [], imageCatalog: settings };
+  const first = await syncPrivateImages(db, catalog, new Set(["new"]), policy, 1, fetcher);
+  assert.deepEqual(checked, ["/media/new/thumb.webp"]);
+  assert.equal(first.stored, 1);
+  assert.equal(records.get("absent").status, "unavailable");
+  assert.equal(uploaded[0].options.cacheControl, "0");
+  assert.match(uploaded[0].path, /^[0-9a-f]{64}\.webp$/);
+  await syncPrivateImages(db, catalog, new Set(), policy, 2, fetcher);
+  assert.deepEqual(checked, ["/media/new/thumb.webp", "/media/old/thumb.webp"]);
+  assert.equal(records.get("old").status, "stored");
+  await syncPrivateImages(db, catalog, new Set(), policy, 2, fetcher);
+  assert.equal(checked.length, 2);
 });

@@ -200,8 +200,8 @@ const guideNames: Record<string, string> = {
 // individual pages document withdrawal from the ordinary BOX and later reruns.
 const retiredPremium = new Set(["/998.html", "/1603.html", "/218.html", "/2787.html"]);
 
-function japaneseIndex($: CheerioAPI, source: Source, page: URL, scope: string) {
-  const rows: Claim[] = [];
+function japaneseRows($: CheerioAPI, page: URL, scope: string) {
+  const rows: { name: string; detail: string; collectionOrder: number | null; image: string | null }[] = [];
   $(scope).find("a.trow-link[href]").each((_, node) => {
     // This Japanese listing uses the Japan badge for domestic and shared releases.
     // A changed icon or a link outside the Japanese catalog is left for review.
@@ -209,10 +209,22 @@ function japaneseIndex($: CheerioAPI, source: Source, page: URL, scope: string) 
     const detail = sameSiteLink($(node).attr("href"), page, "/tsum/");
     const name = detail && namedVariants[new URL(detail).pathname] || clean($(node).find(".trow-name strong").first().text());
     const order = /^No\.(\d+)$/.exec(key($(node).find(".trow-no").text()));
-    if (detail && validName(name)) rows.push({ ...makeClaim(source, page, name, new Map(), detail),
-      collectionOrder: order ? Number(order[1]) : null });
+    if (!detail || !validName(name)) return;
+    const slug = /^\/tsum\/([a-z0-9_-]+)\/$/.exec(new URL(detail).pathname)?.[1];
+    const src = sameSiteLink($(node).find("img[src]").first().attr("src"), page);
+    const image = slug && src === new URL(`/media/${slug}/thumb.webp`, page).href ? src : null;
+    rows.push({ name, detail, collectionOrder: order ? Number(order[1]) : null, image });
   });
   return rows;
+}
+
+export function parseJapaneseImageIndex(html: string, page: URL) {
+  return japaneseRows(load(html), page, "main");
+}
+
+function japaneseIndex($: CheerioAPI, source: Source, page: URL, scope: string) {
+  return japaneseRows($, page, scope).map(({ name, detail, collectionOrder }) =>
+    ({ ...makeClaim(source, page, name, new Map(), detail), collectionOrder }));
 }
 
 function japaneseDetail($: CheerioAPI, source: Source, page: URL, scope: string) {

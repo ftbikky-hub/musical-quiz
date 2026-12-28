@@ -80,7 +80,7 @@ function Workspace({ userId }: { userId: string }) {
         {tab === "home" && <Dashboard account={work.account} catalog={work.catalog} save={work.save} busy={busy}
           openList={() => open("list")} openCatalog={() => open("catalog")} />}
         <div hidden={tab !== "list"}><TsumList rows={work.catalog.rows} account={work.account} userId={userId} onChange={change}
-          undo={undo} undoLabel={last?.name ?? ""} affected={affected} /></div>
+          imageRecords={work.catalog.images} undo={undo} undoLabel={last?.name ?? ""} affected={affected} /></div>
         {tab === "gacha" && <Gacha account={work.account} catalog={work.map} rows={work.catalog.rows} save={work.save} busy={busy} />}
         {tab === "coins" && <PlayLogs account={work.account} catalog={work.map} rows={work.catalog.rows} save={work.save} busy={busy} />}
         {tab === "catalog" && <CatalogAdmin account={work.account} catalog={work.catalog} save={work.save} busy={busy} refresh={work.refreshCatalog} />}
