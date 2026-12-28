@@ -100,7 +100,12 @@ export function reconcile(claims: Claim[], current: Tsum[], traces: Trace[], mod
     })) ?? [];
     const evidence = [...previousClaims, ...identity];
     const conflicts: string[] = [];
-    const dated = choose(evidence.filter(row => row.event !== "availability" && row.event !== "withdrawal"), "date", null, conflicts, true);
+    const reviewedTypos = (oldTrace?.proofs ?? []).flatMap(proof =>
+      proof.source === "reviewed-release-date" && proof.date === existing?.release_date && proof.rejectedDebut ?
+        [proof.rejectedDebut] : []);
+    const dateEvidence = evidence.filter(row => row.event !== "availability" && row.event !== "withdrawal" &&
+      !reviewedTypos.some(typo => typo.url === row.url && typo.date === row.date));
+    const dated = choose(dateEvidence, "date", null, conflicts, true);
     // The current roster is compared with other evidence. Old roster snapshots
     // stay in the trace but cannot classify a row based on an outdated listing.
     const categoryEvidence = [...previousClaims.filter(row => row.event !== "availability"), ...identity];

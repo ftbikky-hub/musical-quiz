@@ -62,7 +62,9 @@ export type ImageCatalog = {
   aliases: { name: string; detail: string; evidence: string }[];
 };
 export type SourcePolicy = { sources: Source[]; images: ImagePermission[]; imageCatalog?: ImageCatalog };
-export type Proof = Pick<Claim, "source" | "publisher" | "url" | "event" | "date" | "category" | "steps" | "level" | "collectionOrder" | "skillDetail">;
+export type Proof = Pick<Claim, "source" | "publisher" | "url" | "event" | "date" | "category" | "steps" | "level" | "collectionOrder" | "skillDetail"> & {
+  rejectedDebut?: { url: string; date: string };
+};
 export type Trace = { id: string; skillMax: number | null; lastReturn: string | null; proofs: Proof[]; conflicts: string[] };
 export type Update = Tsum & { trace?: Trace; categoryChangeFrom?: Category };
 
