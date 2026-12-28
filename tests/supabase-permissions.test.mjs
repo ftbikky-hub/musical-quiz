@@ -28,6 +28,7 @@ reviewedMigrations.push('migrations/20261228090000_tsum_private_images.sql');
 reviewedMigrations.push('migrations/20261228100000_tsum_merge_duplicate_variants.sql');
 reviewedMigrations.push('migrations/20261228110000_tsum_exclude_skill_variants.sql');
 reviewedMigrations.push('migrations/20261228111000_tsum_reviewed_growth_requirements.sql');
+reviewedMigrations.push('migrations/20261228120000_tsum_complete_growth_catalog.sql');
 const operations = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
 const readonly = { anon: ['SELECT'], authenticated: ['SELECT'], service_role: [] };
 const expectations = {
