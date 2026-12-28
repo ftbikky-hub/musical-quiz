@@ -127,6 +127,7 @@ const nativeMigration = await readFile(new URL("../supabase/migrations/202612271
 const mergeDuplicates = await readFile(new URL("../supabase/migrations/20261228100000_tsum_merge_duplicate_variants.sql", import.meta.url), "utf8");
 const excludeSkillVariants = await readFile(new URL("../supabase/migrations/20261228110000_tsum_exclude_skill_variants.sql", import.meta.url), "utf8");
 const reviewGrowth = await readFile(new URL("../supabase/migrations/20261228111000_tsum_reviewed_growth_requirements.sql", import.meta.url), "utf8");
+const completeGrowth = await readFile(new URL("../supabase/migrations/20261228120000_tsum_complete_growth_catalog.sql", import.meta.url), "utf8");
 const owner = "00000000-0000-4000-8000-000000000001";
 const second = "00000000-0000-4000-8000-000000000002";
 const outsider = "00000000-0000-4000-8000-000000000003";
@@ -168,6 +169,80 @@ async function as(db, role, uid, callback) {
 }
 const call = async (db, name, args = []) => (await db.query(`select public.${name}(${args.map((_, i) => "$" + (i + 1)).join(",")}) as value`, args)).rows[0].value;
 const command = (kind, args) => ({ kind, id: randomUUID(), ...args });
+
+test("the seven supplied growth sequences survive synchronization and drive the saved skill controls", async () => {
+  const db = new PGlite();
+  try {
+    await setup(db, true);
+    await db.exec(excludeSkillVariants);
+    await db.exec(reviewGrowth);
+    const sequences = [
+      ["アブー", [1, 3, 5, 8, 12, 17]],
+      ["ウサプー", [1, 3, 6]],
+      ["かぼちゃミッキー", [1, 3, 7]],
+      ["かぼちゃミニー", [1, 3, 7]],
+      ["ほねほねプルート", [1, 3, 5]],
+      ["シルバー", [1, 2, 4, 8, 16, 32]],
+      ["スポーティーマックス", [1, 2, 3, 4, 5, 6]],
+    ];
+    const initial = sequences.map(([name], i) => row(`reviewed-${i}`, name, {
+      category: "limited", steps: null, display_rule: null,
+    }));
+    const source = initial[0].source_url;
+    await as(db, "service_role", null, () => call(db, "tsum_import", [randomUUID(), source, initial, false]));
+    const save = (tsum, change) => call(db, "tsum_save", [command("progress", { tsum_id: tsum.id, change })]);
+    const saved = await as(db, "authenticated", owner, () => save(initial[0], { type: "set", copies: 1 }));
+    const readHistory = async () => (await db.query("select * from tsum_private.operations order by id")).rows;
+    const history = await readHistory();
+    await db.exec(completeGrowth);
+
+    assert.deepEqual(await readHistory(), history);
+    const { rows: [snapshot] } = await db.query(`select payload from tsum_private.catalog_completion_backup
+      where payload ->> 'migration' = 'tsum_complete_growth_catalog'`);
+    assert.equal(snapshot.payload.progress[0].copies, 1);
+    assert.equal(snapshot.payload.operations[0].id, history[0].id);
+    assert.equal(snapshot.payload.master.length, 7);
+    const trace = { skillMax: 2, lastReturn: null, proofs: [], conflicts: [] };
+    await as(db, "service_role", null, async () => {
+      const rejected = await call(db, "tsum_native_apply", [randomUUID(), source,
+        [{ ...initial[0], steps: [9], trace }]]);
+      assert.equal(rejected.held, 1);
+      const stale = await call(db, "tsum_native_apply", [randomUUID(), source,
+        initial.map(tsum => ({ ...tsum, trace }))]);
+      assert.equal(stale.changed, 0);
+      assert.equal(stale.skipped, 7);
+    });
+    await as(db, "authenticated", owner, async () => {
+      assert.deepEqual(await call(db, "tsum_state"), saved);
+      const catalog = await call(db, "tsum_catalog");
+      const traces = (await call(db, "tsum_native_status")).traces;
+      for (const [name, thresholds] of sequences) {
+        const tsum = catalog.rows.find(item => item.name === name);
+        const cap = thresholds.at(-1);
+        assert.equal(maxCopies(tsum.steps), cap, name);
+        assert.equal(traces.find(item => item.id === tsum.id).skill_max, thresholds.length, name);
+        assert.equal(tsum.display_rule, null, name);
+        for (const [i, copies] of thresholds.entries()) {
+          const level = i + 1;
+          const percent = level === thresholds.length ? 100 : 0;
+          assert.deepEqual(skillPercentChoices(tsum, level).find(option => option.percent === percent).copies, [copies], name);
+          assert.equal(skillAt(tsum, copies).level, level, name);
+        }
+        const maxed = await save(tsum, { type: "max" });
+        assert.equal(maxed.progress[tsum.id].copies, cap, name);
+        const decremented = await save(tsum, { type: "delta", amount: -1 });
+        assert.equal(cap - decremented.progress[tsum.id].copies, 1, name);
+        const incremented = await save(tsum, { type: "delta", amount: 1 });
+        assert.equal(skillAt(tsum, incremented.progress[tsum.id].copies).max, true, name);
+      }
+      const pooh = catalog.rows.find(tsum => tsum.name === "ウサプー");
+      assert.deepEqual(skillPercentChoices(pooh, 2).find(option => option.percent === 66).copies, [5]);
+      assert.equal(skillLabel(pooh, 5), "SL2 約66%");
+    });
+  } finally {
+    await db.close();
+  }
+});
 
 test("skill-only variants cannot return through file imports or RPC, and reviewed growth preserves user data", async () => {
   const db = new PGlite();
