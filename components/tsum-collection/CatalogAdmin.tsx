@@ -13,6 +13,7 @@ function comparable(row: Tsum) {
   const data = { ...row };
   delete data.updated_at;
   delete data.created_at;
+  delete data.available_by;
   return JSON.stringify(data, Object.keys(data).sort());
 }
 
@@ -242,7 +243,8 @@ export function CatalogAdmin({ catalog, account, busy, save, refresh }: {
       <ul className={styles.goalList}>{matches.slice((boundedPage - 1) * 36, boundedPage * 36).map(row => {
         const image = images.get(row.id);
         return <li key={row.id}>
-        <strong>{row.name}</strong><span>{categories[row.category]}</span><span>{row.release_date ?? "登場日確認待ち"}</span>
+        <strong>{row.name}</strong><span>{categories[row.category]}</span>
+        <span>{row.release_date ?? (row.available_by ? `${row.available_by}時点で入手可（初登場日未確認）` : "登場日確認待ち")}</span>
         <span>{maxCopies(row.steps) ?? "—"} 体</span><span>SL上限 {(row.steps === null ? traces.get(row.id)?.skill_max ?? "—" : row.steps.length + 1)}</span>
         {traces.get(row.id)?.last_return && <span>直近の確認済み復活 {traces.get(row.id)?.last_return}</span>}<a href={row.source_url} target="_blank" rel="noreferrer">出典 ↗</a>
         {(filter === "images" || filter === "image-status") && <details>

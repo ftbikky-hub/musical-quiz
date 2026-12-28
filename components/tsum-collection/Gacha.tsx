@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { type Account, type Plan, type Tsum, boxes, daysUntil, maxCopies, numberLabel } from "@/lib/tsum-collection/model";
+import { type Account, type Plan, type Tsum, acceptsSkillTickets, boxes, daysUntil, maxCopies, numberLabel } from "@/lib/tsum-collection/model";
 import { skillLabel } from "@/lib/tsum-collection/model";
 import { evaluate, simulateExclusions } from "@/lib/tsum-collection/gacha";
 import { secureUrl } from "@/lib/tsum-collection/catalog";
@@ -67,6 +67,7 @@ export function Gacha({ account, rows, catalog, save, busy }: {
   const [member, setMember] = useState("");
   const [message, setMessage] = useState("");
   const tsum = catalog.get(plan.target);
+  const canUseTickets = acceptsSkillTickets(tsum);
   const cap = maxCopies(tsum?.steps ?? null);
   const current = tsum ? account.progress[tsum.id]?.copies ?? null : null;
   const candidates = useMemo(() => rows.filter(row => !plan.members.some(m => m.id === row.id)), [rows, plan.members]);
@@ -134,8 +135,10 @@ export function Gacha({ account, rows, catalog, save, busy }: {
         </label>
         <label>ガチャ予算<input type="number" min="0" max="1000000000000" value={plan.budget}
           onChange={e => patch({ budget: Number(e.target.value) })} required /></label>
-        <label>使用予定チケット（保有 {account.wallet.tickets} 枚）<input type="number" min="0" max={account.wallet.tickets}
-          value={plan.tickets} onChange={e => patch({ tickets: Number(e.target.value) })} required /></label>
+        {canUseTickets ?
+          <label>使用予定チケット（保有 {account.wallet.tickets} 枚）<input type="number" min="0" max={account.wallet.tickets}
+            value={plan.tickets} onChange={e => patch({ tickets: Number(e.target.value) })} required /></label> :
+          <p className={styles.muted}>目標ツムはスキルチケット使用不可です。</p>}
       </div>
       <h3>ラインナップ</h3>
       <div className={styles.actions}>

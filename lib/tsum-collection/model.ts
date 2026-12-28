@@ -15,6 +15,7 @@ export type Tsum = {
   aliases: string[];
   category: Category;
   release_date: string | null;
+  available_by?: string | null;
   collection_order: number | null;
   steps: number[] | null;
   display_rule: DisplayRule | null;
@@ -75,6 +76,19 @@ export const daysUntil = (date: string, today = jpDate()) =>
 export function searchKey(value: string) {
   return value.normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, char =>
     String.fromCharCode(char.charCodeAt(0) - 0x60)).replace(/\s/g, "");
+}
+
+export function compareRelease(a: Tsum, b: Tsum, direction: 1 | -1) {
+  if (!a.release_date || !b.release_date) {
+    return Number(!a.release_date) - Number(!b.release_date) || a.name.localeCompare(b.name, "ja");
+  }
+  return a.release_date.localeCompare(b.release_date) * direction ||
+    (a.collection_order ?? Number.MAX_SAFE_INTEGER) - (b.collection_order ?? Number.MAX_SAFE_INTEGER) ||
+    a.name.localeCompare(b.name, "ja");
+}
+
+export function acceptsSkillTickets(tsum?: Pick<Tsum, "name">) {
+  return tsum?.name !== "スポーティーマックス";
 }
 
 export function maxCopies(steps: Tsum["steps"]) {

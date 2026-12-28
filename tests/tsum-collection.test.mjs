@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { fetchCatalogFeed, parseCatalog } from "../lib/tsum-collection/catalog.ts";
 import { binomialTail, evaluate, pickupTail, simulateExclusions } from "../lib/tsum-collection/gacha.ts";
-import { applyProgress, collectionTotals, emptyWallet, maxCopies, playStats, searchKey, skillAt, skillLabel,
+import { applyProgress, collectionTotals, compareRelease, emptyWallet, maxCopies, playStats, searchKey, skillAt, skillLabel,
   skillOptions, skillPercentChoices } from "../lib/tsum-collection/model.ts";
 
 const match = (actual, expected, epsilon = 1e-9) => assert.ok(Math.abs(actual - expected) < epsilon, `${actual} vs ${expected}`);
@@ -128,6 +128,7 @@ const mergeDuplicates = await readFile(new URL("../supabase/migrations/202612281
 const excludeSkillVariants = await readFile(new URL("../supabase/migrations/20261228110000_tsum_exclude_skill_variants.sql", import.meta.url), "utf8");
 const reviewGrowth = await readFile(new URL("../supabase/migrations/20261228111000_tsum_reviewed_growth_requirements.sql", import.meta.url), "utf8");
 const completeGrowth = await readFile(new URL("../supabase/migrations/20261228120000_tsum_complete_growth_catalog.sql", import.meta.url), "utf8");
+const reviewDebuts = await readFile(new URL("../supabase/migrations/20261228130000_tsum_review_debut_dates.sql", import.meta.url), "utf8");
 const owner = "00000000-0000-4000-8000-000000000001";
 const second = "00000000-0000-4000-8000-000000000002";
 const outsider = "00000000-0000-4000-8000-000000000003";
@@ -169,6 +170,51 @@ async function as(db, role, uid, callback) {
 }
 const call = async (db, name, args = []) => (await db.query(`select public.${name}(${args.map((_, i) => "$" + (i + 1)).join(",")}) as value`, args)).rows[0].value;
 const command = (kind, args) => ({ kind, id: randomUUID(), ...args });
+
+test("release chronology separates proven dates, the index and documented later availability", async () => {
+  const db = new PGlite();
+  try {
+    await setup(db, true);
+    await db.exec(excludeSkillVariants);
+    const oswald = row("oswald", "オズワルド", { release_date: null, collection_order: 3 });
+    const alien = row("alien", "リトル・グリーン・メン", { release_date: null, collection_order: 1 });
+    const colorful = row("colorful", "カラフルミッキー＆フレンズ〈セット〉", { release_date: "2023-01-04", collection_order: 2 });
+    await as(db, "service_role", null, () => call(db, "tsum_import",
+      [randomUUID(), colorful.source_url, [oswald, alien, colorful], false]));
+    const finish = command("progress", { tsum_id: colorful.id, change: { type: "set", copies: 5 } });
+    const state = await as(db, "authenticated", owner, () => call(db, "tsum_save", [finish]));
+    await db.exec(reviewDebuts);
+    await as(db, "service_role", null, async () => {
+      const result = await call(db, "tsum_native_apply", [randomUUID(), colorful.source_url, [colorful]]);
+      assert.equal(result.held, 1);
+    });
+    await as(db, "authenticated", owner, async () => {
+      const catalog = (await call(db, "tsum_catalog")).rows;
+      assert.deepEqual(await call(db, "tsum_state"), state);
+      assert.equal(catalog.find(row => row.id === oswald.id).release_date, "2014-06-10");
+      assert.equal(catalog.find(row => row.id === colorful.id).release_date, "2024-01-04");
+      assert.equal(catalog.find(row => row.id === alien.id).release_date, null);
+      assert.equal(catalog.find(row => row.id === alien.id).available_by, "2014-07-11");
+      assert.deepEqual(catalog.toSorted((a, b) => compareRelease(a, b, 1)).map(row => row.id), [oswald.id, colorful.id, alien.id]);
+      assert.deepEqual(catalog.toSorted((a, b) => compareRelease(a, b, -1)).map(row => row.id), [colorful.id, oswald.id, alien.id]);
+      await assert.rejects(db.query("select payload from tsum_private.catalog_completion_backup"), /permission denied/);
+    });
+    await as(db, "authenticated", outsider, () => assert.rejects(call(db, "tsum_catalog"), /利用登録/));
+  } finally {
+    await db.close();
+  }
+});
+
+test("a Tsum that cannot use skill tickets keeps its full gacha requirement", () => {
+  const sporty = row("sporty", "スポーティーマックス", { steps: [1, 1, 1, 1, 1], category: "reward" });
+  const plan = { target: sporty.id, goal: 6, price: 30000, budget: 120000, kind: "pickup", model: "equal",
+    excludes_max: false, members: [{ id: sporty.id, stock: 5, weight: null }] };
+  const account = { progress: { [sporty.id]: progress(1) }, wallet: { ...emptyWallet, tickets: 8 } };
+  const result = evaluate(plan, account, new Map([[sporty.id, sporty]]), 4);
+  assert.equal(result.used, 0);
+  assert.equal(result.needed, 5);
+  assert.equal(result.chance, 0);
+});
 
 test("the seven supplied growth sequences survive synchronization and drive the saved skill controls", async () => {
   const db = new PGlite();
