@@ -1,6 +1,7 @@
 import robotsParser from "robots-parser";
 import { categories, searchKey, type Category, type DisplayRule, type Tsum } from "./model.ts";
 import type { ImageRecord } from "./images.ts";
+import { tsumExclusion } from "./exclusions.ts";
 export type SyncRun = {
   id: string; source: string; status: "applied" | "failed"; added: number; changed: number;
   held: number; skipped: number; error: string | null; created_at: string;
@@ -94,6 +95,10 @@ function validateRow(row: Record<string, unknown>): Tsum {
   const aliases = typeof row.aliases === "string" ? row.aliases.split("|").map(v => v.trim()).filter(Boolean) : (row.aliases ?? []);
   if (!Array.isArray(aliases) || aliases.length > 40 || aliases.some(value => typeof value !== "string" || !value.trim() || value.length > 120)) {
     throw new Error("別名は文字列の配列で入力してください。");
+  }
+  for (const label of [name, ...aliases]) {
+    const excluded = tsumExclusion(label);
+    if (excluded) throw new Error(excluded.reason);
   }
   const source = nullableText(row.source_url, 2048);
   const evidence = nullableText(row.evidence, 2000);

@@ -59,6 +59,28 @@ test("real source structures keep Japanese identities, factual stage counts and 
   assert.ok(conflicted.discrepancies.some(row => row.name === "検証ツム"));
 });
 
+test("verified growth tables override generic effect levels while conflicts and placeholders remain unresolved", () => {
+  const detail = { ...guide, kind: "detail" };
+  const page = new URL("https://guide.example/1.html");
+  const full = (name, total, values) => `<main><h1 class="entry-title">ツムツム ${name}の評価</h1><table>
+    <tr><th colspan="2">スキルMAXまでに必要なツム数 / 合計${total}</th></tr>
+    ${values.map((copies, i) => `<tr><td>スキル${i + 1}→${i + 2}</td><td>${copies}</td></tr>`).join("")}
+    </table></main>`;
+  const verified = parsePage(full("クリスマスプルート", "6", ["2体", "3体"]), page, detail).claims[0];
+  const generic = { ...verified, source: site.id, publisher: site.publisher, level: 6, steps: null, skillDetail: undefined };
+  const prior = { id: "pluto", name: verified.name, aliases: [], category: "limited", steps: null, release_date: null };
+  const exclusion = { ...verified, name: "バレンタイン　ドナルド", authority: "official", event: "debut" };
+  const result = reconcile([verified, generic, exclusion], [prior], [{
+    id: prior.id, skillMax: 6, proofs: [generic], lastReturn: null, conflicts: [],
+  }], "daily");
+  assert.deepEqual(result.updates.map(row => [row.id, row.steps, row.trace.skillMax]), [["pluto", [2, 3], 3]]);
+  const invalid = parsePage(full("シルバー", "18", [1, 2, 4, 8, 16]), page, detail).claims[0];
+  assert.equal(invalid.steps, null);
+  const partial = parsePage(full("スポーティーマックス", "", [1, "", "", "", ""]), page, detail).claims[0];
+  assert.equal(partial.steps, null);
+  assert.equal(partial.level, null);
+});
+
 test("acquisition denies blocked URLs and incomplete indexes, and returns status without dropping data", async () => {
   const log = [];
   const fetcher = makeFetcher(async url => {
